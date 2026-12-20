@@ -7,12 +7,10 @@ services:
       - "127.0.0.1:${APPIUM_PORT:-4723}:${APPIUM_PORT:-4723}"
     environment:
       ANDROID_MODE: ${ANDROID_MODE:-auto}
-      ANDROID_SERIAL: ${ANDROID_SERIAL:-}
-      ADB_SERVER_SOCKET: ${ADB_SERVER_SOCKET:-}
       APPIUM_PORT: ${APPIUM_PORT:-4723}
       APPIUM_LOG_LEVEL: ${APPIUM_LOG_LEVEL:-warn}
-      EMULATOR_TIMEOUT: ${EMULATOR_TIMEOUT:-300}
+      EMULATOR_TIMEOUT: ${EMULATOR_TIMEOUT:-1200}
       NO_COLOR: "1"
     healthcheck:
-      start_period: "${EMULATOR_TIMEOUT:-300}s"
+      start_period: "${EMULATOR_TIMEOUT:-1200}s"
     stop_grace_period: 25s

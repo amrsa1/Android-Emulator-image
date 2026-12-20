@@ -2,7 +2,7 @@ FROM eclipse-temurin:25-jdk-noble AS jdk
 FROM node:26.15.1-trixie-slim AS tools
 
 LABEL org.opencontainers.image.title="Android Emulator & Appium" \
-      org.opencontainers.image.description="Android UI testing with Appium and UiAutomator2. Native macOS emulator bridge for Apple silicon and KVM emulation on Linux x86-64." \
+      org.opencontainers.image.description="Android UI testing with Appium and UiAutomator2. In-container Android Virtual Devices on Apple silicon and Linux with KVM." \
       org.opencontainers.image.source="https://github.com/amrsa1/Android-Emulator-image" \
       org.opencontainers.image.documentation="https://github.com/amrsa1/Android-Emulator-image#readme" \
       org.opencontainers.image.authors="Amr Salem" \
@@ -19,14 +19,15 @@ ENV JAVA_HOME=/opt/java/openjdk \
     DOCKER=true
 ENV PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
 
-# Use distribution packages for native ARM binaries. Google's Linux emulator is x86-64.
+# Both emulator builds need the graphics libraries, including in headless mode.
 RUN case "$TARGETARCH" in \
-      amd64) packages="unzip libasound2t64 libdbus-glib-1-2 libdrm2 libgbm1 libnss3 libpulse0 libxcursor1 libxkbcommon0 libxkbcommon-x11-0 libxshmfence1 libgl1 libxcomposite1 libxdamage1 libxi6 libxtst6 libxcb-cursor0" ;; \
+      amd64) packages="" ;; \
       arm64) packages="adb fastboot aapt apksigner zipalign" ;; \
       *) echo "Unsupported image architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac && \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ca-certificates curl fontconfig fonts-dejavu-core fluxbox wmctrl x11-utils x11vnc xauth xterm xvfb $packages && \
+      ca-certificates curl fontconfig fonts-dejavu-core fluxbox wmctrl x11-utils x11vnc xauth xterm xvfb \
+      unzip libasound2t64 libdbus-glib-1-2 libdrm2 libgbm1 libnss3 libpulse0 libxcursor1 libxkbcommon0 libxkbcommon-x11-0 libxshmfence1 libgl1 libxcomposite1 libxdamage1 libxi6 libxtst6 libxcb-cursor0 $packages && \
     rm -rf /var/lib/apt/lists/* && \
     install -d -o node -g node "$ANDROID_HOME" "$APPIUM_HOME" && \
     if [[ "$TARGETARCH" == arm64 ]]; then \
@@ -44,7 +45,7 @@ USER node
 ENV HOME=/home/node
 RUN appium driver install "uiautomator2@$UIAUTOMATOR2_VERSION" && npm cache clean --force
 
-FROM tools AS android
+FROM tools AS sdk-amd64
 ARG TARGETARCH
 ARG ARCH=x86_64
 ARG TARGET=google_apis_playstore
@@ -75,10 +76,38 @@ RUN if [[ "$TARGETARCH" == amd64 ]]; then \
           --package "system-images;android-${API_LEVEL};${TARGET};${ARCH}"; \
     fi
 
+# Google does not publish an SDK emulator for Linux ARM64. Pin the community
+# build and a compatible Android Open Source Project (AOSP) system image.
+FROM tools AS arm64-engine
+RUN curl -fsSL --retry 3 \
+      "https://github.com/Changqing-JING/android-emulator-aarch64-linux/releases/download/v2.12.0-19097-g85fa07f04ef/sdk-repo-linux_aarch64-emulator-standalone-0.zip" \
+      -o /tmp/emulator.zip && \
+    echo "67ce4f576687b067d9b36668405b86b9749745d67d31037616aac12c49c63a65  /tmp/emulator.zip" | sha256sum --check && \
+    unzip -q /tmp/emulator.zip -d "$ANDROID_HOME" && rm /tmp/emulator.zip
+FROM arm64-engine AS sdk-arm64
+# AOSP avoids compiling Play Store and Chrome packages on every cold boot.
+RUN mkdir -p "$ANDROID_HOME/system-images/android-36/default" && \
+    curl -fsSL --retry 3 \
+      "https://dl.google.com/android/repository/sys-img/android/arm64-v8a-36_r02.zip" \
+      -o /tmp/system.zip && \
+    echo "c6194eb8ace128b174ea86b5fbc0c78204147123b3b5ce6d0e3d615a06ad31d1  /tmp/system.zip" | sha256sum --check && \
+    unzip -q /tmp/system.zip -d "$ANDROID_HOME/system-images/android-36/default" && rm /tmp/system.zip
+
+# Dependency of the bundled ARM64 Qt libraries.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libpcre2-16-0 && rm -rf /var/lib/apt/lists/*
+USER node
+ENV EMULATOR_NAME=android-arm64 GPU_MODE=swiftshader_indirect
+RUN mkdir -p "$HOME/.android/avd/android-arm64.avd"
+COPY --chown=node:node arm64.ini /home/node/.android/avd/android-arm64.avd/config.ini
+RUN printf 'avd.ini.encoding=UTF-8\npath=%s/.android/avd/android-arm64.avd\ntarget=android-36\n' "$HOME" \
+      > "$HOME/.android/avd/android-arm64.ini"
+
+FROM sdk-${TARGETARCH} AS android
 WORKDIR /
-COPY --chmod=755 script_utils.sh start_*.sh healthcheck.sh /
+COPY --chmod=755 script_utils.sh start_*.sh healthcheck.sh verify_boot.sh /
 ENV EMU=./start_emu.sh EMU_HEADLESS=./start_emu_headless.sh EMU_AUTO=./start_android.sh \
     VNC=./start_vnc.sh APPIUM=./start_appium.sh APPIUM_PORT=4723
 EXPOSE 4723 5900
-HEALTHCHECK --interval=10s --timeout=6s --start-period=60s --retries=3 CMD ["/healthcheck.sh"]
+HEALTHCHECK --interval=10s --timeout=18s --start-period=1200s --retries=3 CMD ["/healthcheck.sh"]
 CMD ["/start_android.sh"]

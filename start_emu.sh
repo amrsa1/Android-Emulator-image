@@ -3,9 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./script_utils.sh
 
-if is_arm64_arch; then
-    abort_with_error "The Linux emulator needs x86-64. On Apple silicon, run ./macos.sh on macOS."
-fi
 [[ -z "${ADB_SERVER_SOCKET:-}" ]] || abort_with_error "Unset ADB_SERVER_SOCKET to start a local emulator."
 require_command emulator
 require_command adb
@@ -19,7 +16,12 @@ runtime="${TMPDIR:-/tmp}"
 logfile="$runtime/android-emulator.log"
 mode=headed
 with_appium=false
-args=(-avd "$name" -port "$port" -no-snapshot -no-boot-anim -no-audio -camera-back none)
+args=(-avd "$name" -port "$port" -no-metrics -no-snapshot -no-boot-anim -no-audio -camera-back none)
+if is_arm64_arch; then
+    # Use the built-in modem. The external simulator needs IPv6 even on
+    # loopback and leaves Android's radio service spinning on isolated networks.
+    args+=(-feature "-Vulkan,-ModemSimulator,-Uwb")
+fi
 for option in "$@"; do
     case "$option" in
         --headless) mode=headless; args+=(-no-window -memory 2048) ;;
@@ -60,7 +62,20 @@ log_info "Launching $name ($serial, $mode, accel=$accel, gpu=$gpu). Log: $logfil
 emulator "${args[@]}" -gpu "$gpu" -accel "$accel" >"$logfile" 2>&1 &
 emu_pid=$!
 wait_for_boot "$serial" "$emu_pid" "$logfile"
-adb -s "$serial" shell input keyevent 82 >/dev/null 2>&1 || true
+if is_arm64_arch; then
+    log_info "Waiting for the Android home screen."
+    timeout 15 adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    start=$SECONDS
+    until timeout 15 adb -s "$serial" shell dumpsys window 2>/dev/null |
+        grep -E 'mCurrentFocus=.*com[.]android[.]launcher3/' >/dev/null; do
+        kill -0 "$emu_pid" 2>/dev/null || abort_with_error "Emulator exited before the home screen."
+        (( SECONDS - start < 180 )) || abort_with_error "Android booted but Launcher3 did not gain focus. Check adb logcat."
+        sleep 3
+    done
+    log_success "Android home screen is in focus."
+else
+    adb -s "$serial" shell input keyevent 82 >/dev/null 2>&1 || true
+fi
 for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
     adb -s "$serial" shell settings put global "$setting" 0 ||
         log_warn "Could not disable $setting."

@@ -55,7 +55,7 @@ stop_child() {
 
 # Linux container only. Bound each ADB call too, in case a remote server hangs.
 wait_for_boot() {
-    local serial="$1" pid="${2:-}" logfile="${3:-}" limit="${EMULATOR_TIMEOUT:-300}"
+    local serial="$1" pid="${2:-}" logfile="${3:-}" limit="${EMULATOR_TIMEOUT:-1200}"
     local start=$SECONDS next=15 state='' elapsed remaining
     [[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] || abort_with_error "EMULATOR_TIMEOUT must be 1–99999 seconds."
     log_info "Waiting for $serial to boot (limit ${limit}s)."
@@ -70,7 +70,7 @@ wait_for_boot() {
             abort_with_error "$serial did not boot in ${limit}s. Check 'adb devices -l' and the selected serial."
         fi
         remaining=$((limit - elapsed))
-        if (( remaining > 4 )); then remaining=4; fi
+        if (( remaining > 15 )); then remaining=15; fi
         state=$(timeout "$remaining" adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null || true)
         if [[ "${state//$'\r'/}" == 1 ]]; then
             log_success "$serial booted in $((SECONDS - start))s."

@@ -48,9 +48,5 @@ vnc_pid=$!
 wait_until "$vnc_pid" x11vnc bash -c 'exec 3<>/dev/tcp/127.0.0.1/5900'
 printf '5900\n' > /tmp/vnc.port
 log_success "VNC is listening on port 5900."
-if is_arm64_arch; then
-    log_info "ARM64 desktop only. Launch the Android window on your Mac with ./macos.sh."
-else
-    log_info "Run ./start_emu.sh in the desktop terminal to open the emulator."
-fi
+log_info "Run ./start_emu.sh in the desktop terminal to open the emulator with KVM."
 wait -n "$vnc_pid" "$wm_pid" "$x_pid"

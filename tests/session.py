@@ -33,10 +33,16 @@ def main():
         "appium:noReset": True,
         "appium:forceAppLaunch": True,
         "appium:appWaitActivity": "*",
+        # Nested KVM can be slow while Android optimizes preinstalled apps.
+        "appium:adbExecTimeout": 120000,
+        "appium:uiautomator2ServerInstallTimeout": 120000,
+        "appium:uiautomator2ServerLaunchTimeout": 120000,
+        "appium:androidInstallTimeout": 120000,
+        "appium:appWaitDuration": 90000,
     }
     if os.getenv("ANDROID_SERIAL"):
         caps["appium:udid"] = os.environ["ANDROID_SERIAL"]
-    session = call("/session", {"capabilities": {"alwaysMatch": caps}})
+    session = call("/session", {"capabilities": {"alwaysMatch": caps}}, timeout=480)
     path = "/session/" + session["sessionId"]
     try:
         for _ in range(10):

@@ -68,8 +68,18 @@ pass 'UTC log format on stderr, no ANSI escapes'
 
 reject 'APPIUM_PORT must be' env APPIUM_PORT=65536 ./start_appium.sh
 reject 'ANDROID_MODE must be' env ANDROID_MODE=typo ./start_android.sh
-reject 'run ./macos.sh' ./start_emu_headless.sh
-reject 'run ./macos.sh' ./start_emu.sh
+reject 'A display is required' env -u DISPLAY ./start_emu.sh
+reject 'Unset ADB_SERVER_SOCKET' env ADB_SERVER_SOCKET=tcp:host:5037 ./start_emu_headless.sh
+reject 'Emulator exited before boot' env EMULATOR_NAME=android-arm64 HW_ACCEL_OVERRIDE=off ./start_android.sh
+grep -F -- '-avd android-arm64' "$sandbox/emulator.args" >/dev/null
+grep -F -- '-feature -Vulkan' "$sandbox/emulator.args" >/dev/null
+grep -F -- '-no-window' "$sandbox/emulator.args" >/dev/null
+grep -F -- '-ModemSimulator' "$sandbox/emulator.args" >/dev/null
+pass 'ARM64 boots the bundled headless Android device by default'
+reject 'A remote ADB server cannot verify a local boot' env ADB_SERVER_SOCKET=tcp:host:5037 ./verify_boot.sh
+if ./macos.sh --attach emulator-5554 >"$sandbox/out" 2>&1; then exit 1; fi
+grep -F 'Usage: ./macos.sh' "$sandbox/out" >/dev/null
+pass 'Mac launcher refuses host attachment'
 reject 'Set VNC_PASSWORD' ./start_vnc.sh
 reject 'Select one ANDROID_SERIAL' env ANDROID_MODE=remote ./start_android.sh
 reject 'Select one ANDROID_SERIAL' env ANDROID_MODE=remote ANDROID_SERIAL='x"y' ./start_android.sh
@@ -80,10 +90,10 @@ reject 'Emulator exited before boot' env CONTAINER_ARCH=amd64 HW_ACCEL_OVERRIDE=
 grep -F -- '-no-window' "$sandbox/emulator.args" >/dev/null
 grep -F -- '-accel off' "$sandbox/emulator.args" >/dev/null
 
-APPIUM_PORT=null ./start_android.sh >"$sandbox/out" 2>"$sandbox/err"
+ANDROID_MODE=appium APPIUM_PORT=null ./start_android.sh >"$sandbox/out" 2>"$sandbox/err"
 grep -Fx 4723 "$sandbox/args" >/dev/null
 [[ ! -s "$sandbox/out" ]]
-pass 'ARM64 auto mode starts standalone Appium on 4723'
+pass 'explicit server mode starts standalone Appium on 4723'
 
 export ANDROID_SERIAL=emulator-5564 ADB_SERVER_SOCKET=tcp:host.docker.internal:5037
 reject 'ADB is unreachable' env ADB_RESULT=1 ./start_android.sh

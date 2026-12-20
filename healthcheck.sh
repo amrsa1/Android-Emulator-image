@@ -12,7 +12,7 @@ if [[ -s android.serial ]]; then
     if [[ "${ANDROID_MODE:-}" == remote && -z "${ADB_SERVER_SOCKET:-}" ]]; then
         export ADB_SERVER_SOCKET=tcp:host.docker.internal:5037
     fi
-    timeout 3 adb -s "$(cat android.serial)" shell getprop sys.boot_completed |
+    timeout 12 adb -s "$(cat android.serial)" shell getprop sys.boot_completed |
         grep -Eq '^1[[:space:]]*$'
     checked=1
 fi

@@ -2,75 +2,67 @@
 
 [Quick start](../README.md) · [Settings](#runtime-settings) · [Desktop](#desktop-mode) · [Troubleshooting](#troubleshooting) · [Tests](#testing-and-ci)
 
-## Existing devices
+## What runs where
 
-On macOS, run `adb devices -l` and use the exact serial from the first column. Unlock the device and accept its debugging prompt. To leave the device running after the test, use attach mode.
-
-```sh
-./macos.sh --attach emulator-5554
+```mermaid
+flowchart TB
+    client[Mac · WebDriver client] -->|127.0.0.1 port 4723| server
+    subgraph vm[Dedicated Lima Linux VM]
+      kvm[Linux /dev/kvm]
+      subgraph container[Docker container · non-root]
+        server[Appium] --> adb[ADB server]
+        adb --> phone[Android guest · UiAutomator2]
+        qemu[Android Emulator · QEMU] --> phone
+      end
+      kvm --> qemu
+    end
 ```
 
-If Android Studio installed the SDK elsewhere, set `ANDROID_HOME`. To create a clean test AVD from an already installed ARM64 Google Play image, use Android Studio’s Device Manager or the following command. The command-line option needs the Android SDK Command-line Tools and Java.
+The launcher uses a separate Linux Docker engine with [Lima's nested virtualization option](https://github.com/lima-vm/lima/blob/master/templates/default.yaml#L684-L697). It forwards the engine's Unix socket into the private VM directory. The Mac's Docker context is unchanged. Android's console, ADB and UiAutomator2 ports stay inside Docker. Only Appium is published on loopback.
 
-```sh
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-  --name TestMac37 --device pixel_6 \
-  --package 'system-images;android-37.2;google_apis_playstore;arm64-v8a'
-./macos.sh --headless TestMac37
-```
-
-To manage the emulator yourself with Docker Desktop, start it first. Then point the container at the Mac’s ADB server. Run `docker compose down` to stop Appium.
-
-```sh
-adb start-server
-ANDROID_MODE=remote ANDROID_SERIAL=emulator-5554 \
-  ADB_SERVER_SOCKET=tcp:host.docker.internal:5037 \
-  docker compose up --build
-```
-
-For an Appium server with no device requirement, use `ANDROID_MODE=appium docker compose up --build`. A healthy standalone server only means Appium is listening. Give it a reachable device before creating a session. An ARM64 Linux container includes native ADB, fastboot and APK tools. It has no bundled AVD.
-
-Keep port 5037 private. A remote ADB server can control its authorized devices. Use a trusted container and a private connection that also carries ADB-forwarded ports. On Docker Desktop, keep the Mac’s ADB server bound to localhost. The launcher does not use `adb -a` or copy your keys.
+The VM has four CPUs, 6 GiB of RAM and a 26 GiB sparse disk. The [template](../lima-android.yaml) disables Mac directory mounts, host loopback access and SSH agent forwarding. Docker builds send only the files allowed by [.dockerignore](../.dockerignore). Each container has its own writable AVD disk. `./macos.sh down` removes it, stops the VM and keeps the image cache. Use a dedicated VM name if overriding the default.
 
 ## Runtime settings
 
-| Variable | Default | Scope and effect |
+| Variable | Default | Effect |
 | --- | --- | --- |
-| `ANDROID_MODE` | `auto` | The image selects `remote` when a socket is provided, otherwise `appium` on ARM64 and `emulator` on AMD64. The Mac launcher selects `remote`. |
-| `ANDROID_SERIAL` | unset | Required in remote mode. The launcher sets this for you. |
-| `ADB_SERVER_SOCKET` | unset | Remote mode defaults to `tcp:host.docker.internal:5037`. Leave unset on the Mac when using the launcher. |
-| `APPIUM_PORT` | `4723` | Changes the server and published port. Use the same value in the test terminal. |
-| `APPIUM_LOG_LEVEL` | `warn` | Set to `info` or `debug` to see Appium requests. Scrub logs before sharing. |
-| `EMULATOR_TIMEOUT` | `300` | Seconds to wait for the selected device to report `sys.boot_completed=1`. |
-| `EMULATOR_PORT` | `5554` | Even console port from 5554 to 5682. The following port must also be free. |
-| `HW_ACCEL_OVERRIDE` | `-accel on` | Linux emulator only. `-accel off` is for diagnostics and can be very slow. |
-| `GPU_MODE` | `software` | Linux emulator renderer. |
-| `VNC_PASSWORD` | required for VNC | Use a unique, temporary password. Classic VNC uses the first eight characters. |
-| `NO_COLOR` | unset | Set to `1` to disable terminal colors. Redirected startup logs use plain text automatically. |
+| `ANDROID_LIMA_VM` | `android-kvm` | Dedicated Lima instance used by the Mac launcher |
+| `APPIUM_PORT` | `4723` | Appium port inside Docker and on the host |
+| `APPIUM_LOG_LEVEL` | `warn` | Set to `info` or `debug` to inspect requests. Remove sensitive data before sharing logs. |
+| `EMULATOR_TIMEOUT` | `1200` | Maximum seconds for the boot flag. The ARM64 launcher also waits up to three minutes for the home screen. |
+| `EMULATOR_PORT` | `5554` | Even console port from 5554 to 5682 inside Docker |
+| `HW_ACCEL_OVERRIDE` | `-accel on` | `-accel off` is for diagnostics. The Mac launcher requires KVM. |
+| `GPU_MODE` | `swiftshader_indirect` on ARM64, `software` on AMD64 | Headless graphics renderer |
+| `VNC_PASSWORD` | required for VNC | Use a temporary password. Classic VNC uses only the first eight characters. |
+| `NO_COLOR` | unset | Set to `1` to disable terminal colors. Redirected logs always use plain text. |
 
-Compose passes the server settings listed in [docker-compose.yml](../docker-compose.yml). For other overrides, use `docker run -e` or add them to the service environment. On macOS, a second device needs distinct emulator and Appium ports.
+The [Compose service](../docker-compose.yml) lists which options it forwards. For others, use `docker run -e`. The Mac launcher always selects the embedded emulator. It clears inherited host ADB settings. For a server-only image check, use `docker run --rm -e ANDROID_MODE=appium android-emulator:local`. This explicit mode checks Appium alone.
+
+### Example on a different port
 
 ```sh
-EMULATOR_PORT=5564 APPIUM_PORT=4743 ./macos.sh --headless TestMac37
-# In another terminal
-APPIUM_PORT=4743 python3 tests/session.py
+export APPIUM_PORT=4743
+./macos.sh up
+./macos.sh status
+./macos.sh verify
+python3 tests/session.py
+./macos.sh down
 ```
 
-### Reading the logs
+### Logs and health
 
-```text
-2026-12-20T17:20:12Z INFO  [start_appium] Waiting for emulator-5564 to boot (limit 300s).
-2026-12-20T17:20:29Z READY [start_appium] emulator-5564 booted in 17s.
-2026-12-20T17:20:29Z INFO  [start_appium] Starting Appium on port 4743.
-2026-12-20T17:20:30Z READY [start_appium] Appium is ready on port 4743. GET /status
+```sh
+./macos.sh logs
+./macos.sh adb shell getprop sys.boot_completed
+./macos.sh adb logcat -d -t 100
+./macos.sh adb exec-out screencap -p > screen.png
 ```
 
-The second `READY` confirms that Appium answered the HTTP probe. Docker health also checks the selected Android device when one is configured. The Mac launcher prints the native emulator log path. Inside the Linux container, see `/tmp/android-emulator.log`.
+Startup messages use UTC, severity and the script name on stderr. The emulator writes detailed output to `/tmp/android-emulator.log` in the container. Docker health checks the selected Android device and the Appium `/status` endpoint. `./macos.sh verify` checks QEMU and KVM ownership. Use `tests/session.py` to verify the complete UI path.
 
 ## Desktop mode
 
-On Linux x86-64, build the image and set `VNC_PASSWORD` in your shell. The following command binds VNC to localhost. Keep it local or use a secure tunnel. The VNC password alone does not encrypt screen traffic.
+The Mac launcher runs headless. For a desktop session on a Linux KVM host, set `VNC_PASSWORD` in your shell and publish VNC only on loopback. VNC authentication alone does not encrypt screen traffic.
 
 ```sh
 docker build -t android-emulator:local .
@@ -79,52 +71,51 @@ docker run --rm --init --device /dev/kvm --group-add "$(stat -c '%g' /dev/kvm)" 
   android-emulator:local ./start_vnc.sh
 ```
 
-Connect a VNC viewer to `127.0.0.1:5900`. In the desktop terminal, run `./start_emu.sh` for a visible emulator or `./start_emu.sh --appium` to include Appium. For host access to that server, publish `-p 127.0.0.1:4723:4723` as well. On ARM64, omit the KVM options for a shell-only desktop. Use the native Mac window for Android.
+Connect a VNC viewer to `127.0.0.1:5900`. Run `./start_emu.sh` in the desktop terminal. To include Appium, publish its loopback port too and use `./start_emu.sh --appium`.
 
-## Custom images
+## Versions and device profiles
 
-Both images use Debian 13 (Trixie), Temurin JDK 25 LTS, Node.js 26.15.1 LTS, npm 12.2.3, Appium 4.1.0 and UiAutomator2 10.8.8. The ARM64 image uses Debian’s native ADB and fastboot 34.0.5. The emulator and the ADB server on a Mac come from your local Android SDK.
+| Component | ARM64 | AMD64 |
+| --- | --- | --- |
+| Android system image | Android 16 AOSP, SDK 36 r02, arm64-v8a | Android 17 Google Play, SDK 37.2, x86_64 |
+| Android Emulator | [Community build 35.6.3](https://github.com/Changqing-JING/android-emulator-aarch64-linux/releases/tag/v2.12.0-19097-g85fa07f04ef) | Google stable at build time |
+| SDK tooling | Native Debian ADB and fastboot 34.0.5, APK tools | Command-line Tools 24.0, Build Tools 37.0.0, stable Platform-Tools |
+| Device | [Android ARM64](../arm64.ini), 720 × 1280, four vCPUs | Nexus 6 |
 
-The AMD64 image verifies the Command-line Tools 24.0 archive with SHA-256. It installs the stable Android Emulator and Platform-Tools available at build time. For this release those were 37.3.10 and 37.0.3. For Android 17 use the full SDK package suffix, such as `37.2`, in `API_LEVEL`. Older SDKs keep their integer suffix, such as `36`.
+Both images use Debian 13, JDK 25, Node.js 26.15.1, npm 12.2.3, Appium 4.1.0 and UiAutomator2 10.8.8.
 
-Change the virtual device without downloading the SDK layer again.
+Google's [AOSP SDK package index](https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml) lists a minimum emulator version of 36.5.11 for SDK 37.2. The ARM64 build satisfies SDK 36's minimum of 35.4.9. The emulator and guest CPU must match the KVM host. Forcing `--platform linux/amd64` on Apple silicon cannot supply x86 KVM.
+
+The AMD64 build accepts `API_LEVEL`, `TARGET`, `ARCH`, `BUILD_TOOLS`, `EMULATOR_NAME` and `EMULATOR_DEVICE`. For a tablet on x86-64, run the following command.
 
 ```sh
 docker build --build-arg EMULATOR_NAME=pixel_c \
-  --build-arg EMULATOR_DEVICE=pixel_c \
-  -t android-emulator:tablet .
+  --build-arg EMULATOR_DEVICE=pixel_c -t android-emulator:tablet .
 ```
-
-The default AMD64 build uses `API_LEVEL=37.2`, `TARGET=google_apis_playstore`, `ARCH=x86_64`, `BUILD_TOOLS=37.0.0`, `EMULATOR_NAME=nexus` and `EMULATOR_DEVICE=Nexus 6`. `ARCH` selects the Android guest ABI. Docker chooses the image architecture separately. Mac AVD profiles come from Android Studio.
 
 ## Troubleshooting
 
-| Symptom | Check |
+| Symptom | Action |
 | --- | --- |
-| No AVDs listed | Run `./macos.sh --list`. Check `ANDROID_HOME` and create an ARM64 AVD on the Mac. |
-| Emulator ports busy | Attach to the running serial or choose a free even port with `EMULATOR_PORT`. |
-| Remote ADB unavailable | Run `adb start-server` and `adb devices -l` on the Mac. Check Docker Desktop, VPN and firewall access to `host.docker.internal`. |
-| Boot timeout | Confirm the serial and run `adb -s SERIAL shell getprop sys.boot_completed` on the host. A cold boot can take longer. |
-| Appium warns that `remoteAdbHost` is deprecated | UiAutomator2 10.8.8 still uses that field to reach the forwarded session port. Replacing it with `adbHost` alone caused a session timeout in testing. Retest both launch and attach when upgrading. |
-| Helper APK installation fails | Check `adb -s SERIAL shell df -h /data`. Try a fresh test AVD if storage is low. |
-| `/dev/kvm` unavailable | Run `ls -l /dev/kvm` on the Linux host and use the [KVM override](../compose.kvm.yml). A Mac uses `./macos.sh`. |
-| APK path missing | Appium resolves paths inside Docker. For local APKs, mount a directory read-only with `-v "$PWD/apks:/apks:ro"` and use `appium:app=/apks/example.apk` with the manual Docker workflow. |
-
-## Upgrading
-
-The image now starts its architecture-specific service by default. Pass `bash` explicitly for an interactive shell. Compose now publishes `127.0.0.1:4723`. Set `APPIUM_PORT=4725` to retain the former port. The root-level startup scripts remain available, including `./start_emu_headless.sh` for a Linux emulator without Appium. The obsolete Windows Dockerfile used a Linux base with a Windows target and has been removed. There is no Windows container release.
+| No `/dev/kvm` | On Mac, use `./macos.sh up` and check the chip and OS requirements. On Linux, check `ls -l /dev/kvm` and use the KVM Compose override. |
+| Docker Desktop shows no container | The launcher uses a private engine. Check `./macos.sh status`. |
+| Low VM disk space | Check `limactl shell android-kvm -- df -h /` and the available space on the Mac. Remove unneeded test images only from that instance. |
+| Slow cold boot | Use `./macos.sh logs` and `./macos.sh adb logcat -b events -t 20`. Wait for the home screen before running tests. |
+| APK installation fails | Supply a local path to `./macos.sh install`. Check available guest storage with `./macos.sh adb shell df -h /data` and include ARM64 native libraries in your APK. |
+| Appium port conflict | Set `APPIUM_PORT` before starting the service and use the same value in the test terminal. |
+| Bluetooth or modem features unavailable | The ARM64 profile targets UI automation. Validate hardware-specific behavior separately on a real device. |
 
 ## Testing and CI
 
 ```sh
-./tests/run.sh                           # Offline shell tests
+./tests/run.sh
 docker build -t android-emulator:local .
-./tests/image.sh                         # Appium, native tooling and VNC authentication
-python3 tests/session.py                 # Requires a running Appium server and test device
+./tests/image.sh
+./tests/isolated.sh
 ```
 
-The UI test opens Settings and may install Appium helper packages. Use a dedicated test device. [GitHub Actions](../.github/workflows/docker-image.yml) runs checks on pull requests and pushes to main. Native Linux runners build both architectures. The x86-64 job boots the emulator with KVM and runs the UI test. For a Mac release check, run the session test once with `--headless` and again with `--attach`. Confirm that stopping the attached session leaves the original device connected.
+On the Mac, run `./macos.sh test-offline` with the main container stopped. It runs the last test in the dedicated VM. Use `./macos.sh down` afterwards.
 
-## Release checklist
+The first command runs offline shell tests. The image test checks native tools, Appium and VNC authentication. The last test needs KVM. It starts a disposable container with `--network none`, verifies zero mounts and unprivileged mode, checks the local QEMU process and Android boot flag, then launches Settings. When targeting a remote Docker engine, set `KVM_GID` to the numeric group of that engine's `/dev/kvm`.
 
-After merging to main, use the manual **Android image** workflow with **publish** selected and Docker Hub credentials configured as `DOCKER_USERNAME` and `DOCKER_PASSWORD`. Verify the published manifests before using the [GitHub description, topics and Docker Hub copy](publishing.md). The workflow publishes image tags only. It leaves public descriptions and repository topics unchanged.
+[GitHub Actions](../.github/workflows/docker-image.yml) builds both architectures and runs the image checks. The x86-64 job boots Android with KVM and runs the Appium UI test. For a Mac release, run the launcher, `verify` and `python3 tests/session.py` on real Apple silicon. See the [release checklist](publishing.md).

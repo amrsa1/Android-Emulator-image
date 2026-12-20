@@ -3,3 +3,5 @@
 !script_utils.sh
 !start_*.sh
 !healthcheck.sh
+!verify_boot.sh
+!arm64.ini

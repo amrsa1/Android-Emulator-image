@@ -26,10 +26,18 @@ docker run --rm "$image" bash -ec '
     [[ $(npm --version) == 12.* ]]
     [[ $(appium --version) == 4.1.0 ]]
     appium driver list --installed --json | grep -q uiautomator2
+    emulator -list-avds | grep -Fx "$EMULATOR_NAME"
     case "$CONTAINER_ARCH" in
-      arm64) test -x "$ANDROID_HOME/build-tools/debian/aapt2"; fastboot --version ;;
+      arm64)
+        test -x "$ANDROID_HOME/build-tools/debian/aapt2"
+        fastboot --version
+        emulator -no-window -version | grep -F "35.6.3"
+        dir="$ANDROID_HOME/system-images/android-36/default/arm64-v8a"
+        test -s "$dir/system.img"
+        grep -Fx "AndroidVersion.ApiLevel=36" "$dir/source.properties"
+        grep -Fx "abi.type=arm64-v8a" "$HOME/.android/avd/$EMULATOR_NAME.avd/config.ini"
+        ;;
       amd64)
-        emulator -list-avds | grep -Fx "$EMULATOR_NAME"
         grep -Eq "^Pkg.Revision[[:space:]]*=[[:space:]]*24[.]0" "$ANDROID_HOME/cmdline-tools/latest/source.properties"
         test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
         test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"

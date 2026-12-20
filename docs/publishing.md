@@ -1,55 +1,47 @@
-# GitHub and Docker Hub listing
+# Release checklist
+
+Build from source until a release is published. The following descriptions are for a release that includes the ARM64 emulator. A Git push alone does not publish an image or change public listings.
+
+1. Run the [test suite](guide.md#testing-and-ci) on both architectures. Record the Mac model, macOS version, cold boot duration and `./macos.sh verify` output. Test the ARM64 SHA-256 pins against the upstream archives before changing them.
+2. Review the licenses and redistribution terms for all bundled binaries and system images. The repository's MIT license covers the project code.
+3. After merge, configure `DOCKER_USERNAME` and `DOCKER_PASSWORD`, then run **Android image** on `main` with **publish** selected when ready to release.
+4. Check the registry with `docker buildx imagetools inspect amrka/android-emulator:latest`. Update the listings only after verifying the published manifests.
 
 ## GitHub About
 
-Android Emulator and Appium in Docker for Apple silicon Macs and Linux. Run headless UI tests with UiAutomator2, native ARM64 AVDs and Linux KVM.
+Android Emulator in Docker for Apple silicon and Linux. Run Android 16 ARM64 or Android 17 x86-64 with KVM, ADB, Appium and UiAutomator2.
 
-**Website** · [Docker Hub](https://hub.docker.com/r/amrka/android-emulator)
+[Docker Hub](https://hub.docker.com/r/amrka/android-emulator)
 
-**Repository topics**
+## Topics
 
 ```text
 android-emulator docker appium apple-silicon android-testing
 uiautomator2 android-sdk arm64 macos docker-compose adb
-mobile-testing test-automation headless kvm github-actions vnc
+mobile-testing test-automation headless kvm github-actions lima vnc
 ```
 
-## Docker Hub short description
+## Docker Hub description
 
-Android Emulator and Appium for Apple silicon and Linux. Test native Mac AVDs or run Android in Docker with KVM.
+Run Android Emulator and Appium in Docker on Apple silicon and Linux with KVM. Includes ADB and UiAutomator2.
 
 ## Docker Hub overview
 
-# Android Emulator & Appium
+Boot a clean Android device for automated UI tests. The emulator process, virtual device, ADB and Appium run together in a non-root container. WebDriver listens on `http://127.0.0.1:4723` with the commands below.
 
-Run Android UI tests through one WebDriver endpoint. On Apple silicon, Docker connects to an ARM64 emulator running on your Mac. On Linux x86-64, Docker runs Android with KVM acceleration.
+**Apple silicon** · On M3 and later with macOS 15+, install Lima and the Docker CLI with Compose. Clone the [repository](https://github.com/amrsa1/Android-Emulator-image) and run `./macos.sh up`. The launcher builds from source in its own KVM-enabled Linux VM. Check `./macos.sh verify` and finish with `./macos.sh down`. The community ARM64 emulator uses Android 16 AOSP without Google Play.
 
-[Mac launcher](https://github.com/amrsa1/Android-Emulator-image#apple-silicon) · [Linux setup](https://github.com/amrsa1/Android-Emulator-image#linux-kvm) · [Example test](https://github.com/amrsa1/Android-Emulator-image#first-test)
-
-### Apple silicon
-
-Start Docker Desktop and create an ARM64 virtual device in Android Studio. Run the launcher from the repository root, replacing `My_AVD` with a name from the list.
-
-```sh
-./macos.sh --list
-./macos.sh --headless My_AVD
-```
-
-### Linux x86-64
-
-Use a host with `/dev/kvm` and Docker Engine.
+**Linux** · Run this on a native KVM host.
 
 ```sh
 docker run --rm --init --device /dev/kvm --group-add "$(stat -c '%g' /dev/kvm)" \
   -p 127.0.0.1:4723:4723 amrka/android-emulator:latest
 ```
 
-When Appium reports `READY`, connect to `http://127.0.0.1:4723` with `platformName=Android` and `appium:automationName=UiAutomator2`.
-
-| Tag | Platforms | Device |
+| Tag | Platforms | Android profile |
 | --- | --- | --- |
-| `latest`, `nexus6_playstore-latest` | AMD64, ARM64 | Nexus 6 on AMD64. Connect a host device on ARM64. |
+| `latest`, `sha-<commit>` | AMD64, ARM64 | Nexus 6 Google Play on AMD64, Android 16 AOSP on ARM64 |
+| `nexus6_playstore-latest` | AMD64 | Nexus 6 |
 | `pixelC_tablet_playstore-latest` | AMD64 | Pixel C tablet |
-| `sha-<commit>` | AMD64, ARM64 | Default build for a specific release commit |
 
-[Configuration and troubleshooting](https://github.com/amrsa1/Android-Emulator-image/blob/main/docs/guide.md) · [Source and license](https://github.com/amrsa1/Android-Emulator-image)
+[Quick start](https://github.com/amrsa1/Android-Emulator-image#apple-silicon) · [First test](https://github.com/amrsa1/Android-Emulator-image#first-test) · [Troubleshooting](https://github.com/amrsa1/Android-Emulator-image/blob/main/docs/guide.md#troubleshooting)

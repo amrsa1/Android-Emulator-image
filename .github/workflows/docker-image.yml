@@ -47,6 +47,7 @@ jobs:
           export COMPOSE_FILE=docker-compose.yml:compose.kvm.yml
           trap 'docker compose logs --tail 100; docker compose down' EXIT
           docker compose up --no-build --wait --wait-timeout 360
+          docker compose exec -T android-service /verify_boot.sh
           python3 tests/session.py
 
   publish:
@@ -72,8 +73,14 @@ jobs:
           push: true
           tags: |
             amrka/android-emulator:latest
-            amrka/android-emulator:nexus6_playstore-latest
             amrka/android-emulator:sha-${{ github.sha }}
+      - name: Publish the Nexus 6 profile
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: amrka/android-emulator:nexus6_playstore-latest
       - name: Publish the Linux tablet profile
         uses: docker/build-push-action@v7.4.0
         with:
