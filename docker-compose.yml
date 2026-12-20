@@ -1,35 +1,18 @@
 services:
-  # Start the recommended default for the current architecture.
   android-service:
-    image: android-emulator
+    image: ${ANDROID_IMAGE:-android-emulator:local}
     build: .
+    init: true
     ports:
-      - 4725:4725
-    container_name: android
+      - "127.0.0.1:${APPIUM_PORT:-4723}:${APPIUM_PORT:-4723}"
     environment:
-      - APPIUM_PORT=4725
-    privileged: true
-    command:
-      - bash
-      - -c
-      - |
-        ./start_android.sh
-    tty: true
-    stdin_open: true
-# # Starting VNC server
-#   VNC-Service:
-#     image: android-emulator
-#     build: .
-#     ports:
-#       - 5900:5900
-#     container_name: VNC-Service
-#     environment: 
-#       VNC_PASSWORD: 123
-#     privileged: true
-#     command:
-#       - bash
-#       - -c
-#       - |
-#         $START_VNC
-#     tty: true
-#     stdin_open: true
+      ANDROID_MODE: ${ANDROID_MODE:-auto}
+      ANDROID_SERIAL: ${ANDROID_SERIAL:-}
+      ADB_SERVER_SOCKET: ${ADB_SERVER_SOCKET:-}
+      APPIUM_PORT: ${APPIUM_PORT:-4723}
+      APPIUM_LOG_LEVEL: ${APPIUM_LOG_LEVEL:-warn}
+      EMULATOR_TIMEOUT: ${EMULATOR_TIMEOUT:-300}
+      NO_COLOR: "1"
+    healthcheck:
+      start_period: "${EMULATOR_TIMEOUT:-300}s"
+    stop_grace_period: 25s

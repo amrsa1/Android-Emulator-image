@@ -1,98 +1,85 @@
-#!/bin/bash
-
-if [[ -n "${__ANDROID_EMULATOR_SCRIPT_UTILS_SH:-}" ]]; then
-    return 0
-fi
-readonly __ANDROID_EMULATOR_SCRIPT_UTILS_SH=1
-
-: "${LOG_NAME:=$(basename "$0")}" 
-
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
-    readonly LOG_COLOR_INFO='\033[0;34m'
-    readonly LOG_COLOR_WARN='\033[1;33m'
-    readonly LOG_COLOR_ERROR='\033[0;31m'
-    readonly LOG_COLOR_SUCCESS='\033[0;32m'
-    readonly LOG_COLOR_RESET='\033[0m'
-else
-    readonly LOG_COLOR_INFO=''
-    readonly LOG_COLOR_WARN=''
-    readonly LOG_COLOR_ERROR=''
-    readonly LOG_COLOR_SUCCESS=''
-    readonly LOG_COLOR_RESET=''
-fi
-
-log_timestamp() {
-    date '+%H:%M:%S'
-}
+#!/usr/bin/env bash
+# Shared by the container and macOS (Bash 3.2). Keep stdout free for command output.
+: "${LOG_NAME:=$(basename "$0" .sh)}"
 
 log_message() {
-    local level="$1"
-    local color="$2"
+    local level="$1" color="$2" reset=''
     shift 2
-
-    printf '%b[%s] %-5s%b [%s] %s\n' \
-        "$color" \
-        "$(log_timestamp)" \
-        "$level" \
-        "$LOG_COLOR_RESET" \
-        "$LOG_NAME" \
-        "$*"
+    if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
+        reset=$'\033[0m'
+    else
+        color=''
+    fi
+    printf '%s %s%-5s%s [%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+        "$color" "$level" "$reset" "$LOG_NAME" "$*" >&2
 }
 
-log_info() {
-    log_message "INFO" "$LOG_COLOR_INFO" "$*"
-}
-
-log_warn() {
-    log_message "WARN" "$LOG_COLOR_WARN" "$*"
-}
-
-log_error() {
-    log_message "ERROR" "$LOG_COLOR_ERROR" "$*"
-}
-
-log_success() {
-    log_message "OK" "$LOG_COLOR_SUCCESS" "$*"
-}
-
-abort_with_error() {
-    log_error "$*"
-    exit 1
-}
+log_info()    { log_message INFO  $'\033[36m' "$@"; }
+log_success() { log_message READY $'\033[32m' "$@"; }
+log_warn()    { log_message WARN  $'\033[33m' "$@"; }
+log_error()   { log_message ERROR $'\033[31m' "$@"; }
+abort_with_error() { log_error "$@"; exit 1; }
 
 require_command() {
-    local command_name="$1"
-
-    if ! command -v "$command_name" >/dev/null 2>&1; then
-        abort_with_error "Required command not found: ${command_name}"
-    fi
+    command -v "$1" >/dev/null 2>&1 || abort_with_error "Missing command '$1'. Check your PATH."
 }
 
 is_valid_port() {
-    local port="$1"
-
-    [[ "$port" =~ ^[0-9]+$ ]] && (( port > 0 && port <= 65535 ))
+    [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 ))
 }
 
-cpu_architecture() {
-    uname -m
+validate_console_port() {
+    if ! is_valid_port "$1" || (( $1 < 5554 || $1 > 5682 || $1 % 2 != 0 )); then
+        abort_with_error "EMULATOR_PORT must be even and between 5554 and 5682."
+    fi
+}
+
+validate_serial() {
+    [[ "$1" =~ ^[a-zA-Z0-9._:-]+$ ]] ||
+        abort_with_error "Select one ANDROID_SERIAL from 'adb devices'."
 }
 
 is_arm64_arch() {
-    local architecture="${1:-$(cpu_architecture)}"
-
-    [[ "${architecture}" == "arm64" ]] || [[ "${architecture}" == "aarch64" ]]
+    local arch="${CONTAINER_ARCH:-$(uname -m)}"
+    [[ "$arch" == arm64 || "$arch" == aarch64 ]]
 }
 
-emulator_support_note() {
-    printf '%s\n' 'Android emulator is not supported inside this Docker image on ARM64/Apple Silicon. Use ./start_appium.sh with a real device, or run the emulator directly on the host machine.'
-}
-
-assert_emulator_supported() {
-    local architecture
-    architecture="$(cpu_architecture)"
-
-    if is_arm64_arch "${architecture}"; then
-        abort_with_error "$(emulator_support_note)"
+# Only signal processes started by the current script.
+stop_child() {
+    local pid="$1"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
     fi
+}
+
+# Linux container only. Bound each ADB call too, in case a remote server hangs.
+wait_for_boot() {
+    local serial="$1" pid="${2:-}" logfile="${3:-}" limit="${EMULATOR_TIMEOUT:-300}"
+    local start=$SECONDS next=15 state='' elapsed remaining
+    [[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] || abort_with_error "EMULATOR_TIMEOUT must be 1–99999 seconds."
+    log_info "Waiting for $serial to boot (limit ${limit}s)."
+    while true; do
+        if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+            tail -n 20 "$logfile" >&2 || true
+            abort_with_error "Emulator exited before boot. Check $logfile."
+        fi
+        elapsed=$((SECONDS - start))
+        if (( elapsed >= limit )); then
+            if [[ -n "$logfile" ]]; then tail -n 20 "$logfile" >&2 || true; fi
+            abort_with_error "$serial did not boot in ${limit}s. Check 'adb devices -l' and the selected serial."
+        fi
+        remaining=$((limit - elapsed))
+        if (( remaining > 4 )); then remaining=4; fi
+        state=$(timeout "$remaining" adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null || true)
+        if [[ "${state//$'\r'/}" == 1 ]]; then
+            log_success "$serial booted in $((SECONDS - start))s."
+            return
+        fi
+        if (( elapsed >= next )); then
+            log_info "$serial is still booting (${elapsed}s elapsed)."
+            next=$((elapsed + 15))
+        fi
+        sleep 1
+    done
 }

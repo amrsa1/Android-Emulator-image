@@ -1,100 +1,86 @@
-name: docker push
+name: Android image
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested images to Docker Hub
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  Pushing-docker-image:
-    runs-on: ${{ matrix.os }}
-
+  checks:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
+      - run: shellcheck -x ./*.sh tests/*.sh
+      - run: ./tests/run.sh
+      - run: |
+          docker compose config --quiet
+          KVM_GID=100 docker compose -f docker-compose.yml -f compose.kvm.yml config --quiet
 
-      - name: Docker Login
-        uses: docker/login-action@v2.1.0
-        with:
-          username: ${{secrets.DOCKER_USERNAME}}
-          password: ${{secrets.DOCKER_PASSWORD}}
-
-      - name: Docker build and push image
-        if: startsWith(matrix.os, 'ubuntu')
-        env:
-          ARCH: x86_64
-          EMULATOR_DEVICE: ${{ matrix.emulator_device }}
-          EMULATOR_NAME: ${{ matrix.emulator_name }}
-          DOCKER_TAG: ${{ matrix.docker_tag }}
-        run: |
-          docker build --build-arg EMULATOR_DEVICE="${EMULATOR_DEVICE}"  --build-arg ARCH="${ARCH}" --build-arg EMULATOR_NAME="${EMULATOR_NAME}" -t amrka/android-emulator:${DOCKER_TAG}-latest .
-          docker push amrka/android-emulator:${DOCKER_TAG}-latest
-
-      # - name: Docker build and push image (Windows)
-      #   if: startsWith(matrix.os, 'windows')
-      #   env:
-      #     EMULATOR_DEVICE: ${{ matrix.emulator_device }}
-      #     EMULATOR_NAME: ${{ matrix.emulator_name }}
-      #     DOCKER_TAG: ${{ matrix.docker_tag }}
-      #   run: |
-      #     docker build --build-arg EMULATOR_DEVICE="${EMULATOR_DEVICE}" --build-arg EMULATOR_NAME="${EMULATOR_NAME}" -f DockerfileWin -t amrka/android-emulator:${{ matrix.docker_tag }}-win-latest .
-      #     docker push amrka/android-emulator:${{ matrix.docker_tag }}-win-latest
-
+  image:
+    needs: checks
     strategy:
-       max-parallel: 2
-       matrix:
-        os: [ubuntu-latest, windows-latest]
-        emulator_device:
-          - pixel_c
-          - Nexus 6
-        emulator_name:
-          - pixel_c
-          - nexus
-        docker_tag: ["nexus6_playstore", "pixelC_tablet_playstore"]
-        exclude:
-          - os: windows-latest
-            emulator_device: Nexus 6
-            emulator_name: nexus
-            docker_tag: pixelC_tablet_playstore
-          - os: windows-latest
-            emulator_device: Nexus 6
-            emulator_name: pixel_c
-            docker_tag: nexus6_playstore
-          - os: windows-latest
-            emulator_device: Nexus 6
-            emulator_name: pixel_c
-            docker_tag: pixelC_tablet_playstore  
-          - os: windows-latest
-            emulator_device: pixel_c
-            emulator_name: nexus
-            docker_tag: nexus6_playstore  
-          - os: windows-latest
-            emulator_device: pixel_c
-            emulator_name: nexus
-            docker_tag: pixelC_tablet_playstore  
-          - os: windows-latest
-            emulator_device: pixel_c
-            emulator_name: pixel_c
-            docker_tag: nexus6_playstore  
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -t android-emulator:local .
+      - run: ./tests/image.sh
+      - name: Boot Android and open Settings through Appium
+        if: runner.arch == 'X64'
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          KVM_GID=$(stat -c '%g' /dev/kvm)
+          export KVM_GID
+          export COMPOSE_FILE=docker-compose.yml:compose.kvm.yml
+          trap 'docker compose logs --tail 100; docker compose down' EXIT
+          docker compose up --no-build --wait --wait-timeout 360
+          python3 tests/session.py
 
-          - os: ubuntu-latest
-            emulator_device: Nexus 6
-            emulator_name: nexus
-            docker_tag: pixelC_tablet_playstore
-          - os: ubuntu-latest
-            emulator_device: Nexus 6
-            emulator_name: pixel_c
-            docker_tag: pixelC_tablet_playstore  
-          - os: ubuntu-latest
-            emulator_device: Nexus 6
-            emulator_name: pixel_c
-            docker_tag: nexus6_playstore
-          - os: ubuntu-latest
-            emulator_device: pixel_c
-            emulator_name: nexus
-            docker_tag: nexus6_playstore  
-          - os: ubuntu-latest
-            emulator_device: pixel_c
-            emulator_name: nexus
-            docker_tag: pixelC_tablet_playstore 
-          - os: ubuntu-latest
-            emulator_device: pixel_c
-            emulator_name: pixel_c
-            docker_tag: nexus6_playstore 
+  publish:
+    needs: image
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Publish the default multi-platform image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            amrka/android-emulator:latest
+            amrka/android-emulator:nexus6_playstore-latest
+            amrka/android-emulator:sha-${{ github.sha }}
+      - name: Publish the Linux tablet profile
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            EMULATOR_DEVICE=pixel_c
+            EMULATOR_NAME=pixel_c
+          tags: amrka/android-emulator:pixelC_tablet_playstore-latest

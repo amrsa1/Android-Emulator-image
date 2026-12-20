@@ -1,5 +1,8 @@
-test-compose.yml
-.idea
-coverage
-useful
+.idea/
+coverage/
+useful/
 nohup.out
+test-compose.yml
+.DS_Store
+.env
+*.log
