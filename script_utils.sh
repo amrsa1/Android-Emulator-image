@@ -34,11 +34,6 @@ validate_console_port() {
     fi
 }
 
-validate_serial() {
-    [[ "$1" =~ ^[a-zA-Z0-9._:-]+$ ]] ||
-        abort_with_error "Select one ANDROID_SERIAL from 'adb devices'."
-}
-
 is_arm64_arch() {
     local arch="${CONTAINER_ARCH:-$(uname -m)}"
     [[ "$arch" == arm64 || "$arch" == aarch64 ]]
@@ -53,20 +48,20 @@ stop_child() {
     fi
 }
 
-# Linux container only. Bound each ADB call too, in case a remote server hangs.
+# Bound each ADB call so an unresponsive emulator cannot block the timeout.
 wait_for_boot() {
-    local serial="$1" pid="${2:-}" logfile="${3:-}" limit="${EMULATOR_TIMEOUT:-1200}"
+    local serial="$1" pid="$2" logfile="$3" limit="${EMULATOR_TIMEOUT:-1200}"
     local start=$SECONDS next=15 state='' elapsed remaining
     [[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] || abort_with_error "EMULATOR_TIMEOUT must be 1–99999 seconds."
     log_info "Waiting for $serial to boot (limit ${limit}s)."
     while true; do
-        if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+        if ! kill -0 "$pid" 2>/dev/null; then
             tail -n 20 "$logfile" >&2 || true
             abort_with_error "Emulator exited before boot. Check $logfile."
         fi
         elapsed=$((SECONDS - start))
         if (( elapsed >= limit )); then
-            if [[ -n "$logfile" ]]; then tail -n 20 "$logfile" >&2 || true; fi
+            tail -n 20 "$logfile" >&2 || true
             abort_with_error "$serial did not boot in ${limit}s. Check 'adb devices -l' and the selected serial."
         fi
         remaining=$((limit - elapsed))

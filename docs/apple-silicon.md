@@ -44,8 +44,16 @@ The [test](../tests/session.py) checks for `com.android.settings` in the XML hie
 
 <img src="android-settings.png" alt="Android 16 Settings on the containerized ARM64 emulator after the Appium test" width="300">
 
+## Can I control the emulator over VNC?
+
+In a fresh terminal we ran `./macos.sh vnc` with the default ports, then connected a VNC client on the Mac to `127.0.0.1:5900`. Appium on port 4723 opened Settings and UiAutomator2 read the view hierarchy. Clicking **Apps** through VNC opened the Apps page on Android. A second run used ports 5954 and 4743.
+
+![VNC framebuffer captured on the M4 Pro with Android Settings, the emulator toolbar and container shell](android-vnc.png)
+
+The protocol check confirmed that x11vnc requires authentication. The desktop health check stayed in startup while Android was booting. Both ports were published exclusively on IPv4 loopback.
+
 ## Scope
 
-This validates headless AOSP on one M4 Pro. Cold boot duration varies by machine. The ARM64 device uses the emulator's built-in modem because the external simulator failed to resolve IPv6 loopback on a network-isolated container. Cellular, Bluetooth, Google Play services and the graphical emulator window were outside the test.
+This validates both headless and graphical AOSP on one M4 Pro. Cold boot duration varies by machine. The ARM64 device uses the emulator's built-in modem because the external simulator failed to resolve IPv6 loopback on a network-isolated container. Cellular, Bluetooth and Google Play services were outside the test.
 
 [Back to setup](../README.md#apple-silicon)

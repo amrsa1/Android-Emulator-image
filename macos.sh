@@ -8,8 +8,9 @@ source ./script_utils.sh
 
 usage() {
     cat <<'HELP'
-Usage: ./macos.sh [up|logs|status|verify|test-offline|adb ...|install FILE.apk|down]
+Usage: ./macos.sh [up|vnc|logs|status|verify|test-offline|adb ...|install FILE.apk|down]
   up       Build and boot the Android container, then wait for Appium (default).
+  vnc      Boot Android with Appium and a password-protected VNC desktop.
   logs     Follow emulator and Appium startup.
   status   Show the container and its health.
   verify   Confirm QEMU, KVM and a booted Android device in this container.
@@ -25,7 +26,7 @@ HELP
 action="${1:-up}"
 case "$action" in
     --help|-h|help) usage; exit 0 ;;
-    up|logs|status|verify|test-offline|down) [[ $# -le 1 ]] || { usage; exit 2; } ;;
+    up|vnc|logs|status|verify|test-offline|down) [[ $# -le 1 ]] || { usage; exit 2; } ;;
     adb) shift ;;
     install)
         [[ $# == 2 ]] || { usage; exit 2; }
@@ -47,8 +48,25 @@ is_valid_port "$port" || abort_with_error "APPIUM_PORT must be 1–65535."
 limit="${EMULATOR_TIMEOUT:-1200}"
 [[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] || abort_with_error "Invalid EMULATOR_TIMEOUT."
 
+overrides=(-f docker-compose.yml -f compose.kvm.yml)
+if [[ "$action" == vnc ]]; then
+    VNC_PORT="${VNC_PORT:-5900}"
+    is_valid_port "$VNC_PORT" || abort_with_error "VNC_PORT must be 1–65535."
+    [[ "$VNC_PORT" != "$port" && "$port" != 5900 ]] ||
+        abort_with_error "Appium and VNC need separate ports. VNC uses port 5900 inside Docker."
+    VNC_PASSWORD="${VNC_PASSWORD:-}"
+    if [[ -z "$VNC_PASSWORD" && -t 0 ]]; then
+        read -r -s -p "Temporary VNC password (8 characters): " VNC_PASSWORD
+        printf '\n' >&2
+    fi
+    [[ "$VNC_PASSWORD" =~ ^[[:graph:]]{8}$ && "$VNC_PASSWORD" != __EMPTY__ ]] ||
+        abort_with_error "Set VNC_PASSWORD to eight printable characters without spaces."
+    export VNC_PORT VNC_PASSWORD
+    overrides+=(-f compose.vnc.yml)
+fi
+
 state=$(limactl list --format '{{.Name}} {{.Status}}' | awk -v vm="$vm" '$1 == vm { print $2 }')
-if [[ "$action" == up || "$action" == test-offline ]]; then
+if [[ "$action" == up || "$action" == vnc || "$action" == test-offline ]]; then
     if [[ $(sysctl -n machdep.cpu.brand_string) =~ ^Apple[[:space:]]M[12]([^0-9]|$) ]] || (( $(sw_vers -productVersion | cut -d. -f1) < 15 )); then
         abort_with_error "Nested virtualization requires Apple M3 or later and macOS 15 or later."
     fi
@@ -81,10 +99,10 @@ KVM_GID=$(limactl shell "$vm" -- stat -c '%g' /dev/kvm) ||
     abort_with_error "No /dev/kvm in $vm. Check that the Mac supports nested virtualization."
 export KVM_GID
 compose() {
-    docker compose -p android-kvm -f docker-compose.yml -f compose.kvm.yml "$@"
+    docker compose -p android-kvm "${overrides[@]}" "$@"
 }
 case "$action" in
-    up|test-offline)
+    up|vnc|test-offline)
         log_info "Building Android, ADB and Appium inside the dedicated Docker engine."
         compose build android-service
         if [[ "$action" == test-offline ]]; then
@@ -103,6 +121,12 @@ case "$action" in
             grep -Eq '"ready"[[:space:]]*:[[:space:]]*true' ||
             abort_with_error "Appium is healthy inside Docker but unavailable on the Mac. Check port $port and Lima forwarding."
         log_success "Appium is available at http://127.0.0.1:$port"
+        if [[ "$action" == vnc ]]; then
+            if ! IFS= read -r -t 5 banner <"/dev/tcp/127.0.0.1/$VNC_PORT" || [[ "$banner" != RFB* ]]; then
+                abort_with_error "VNC did not answer on the Mac. Check VNC_PORT and Lima forwarding."
+            fi
+            log_success "Open vnc://127.0.0.1:$VNC_PORT in Screen Sharing or your VNC viewer."
+        fi
         ;;
     verify) compose exec -T android-service /verify_boot.sh ;;
     adb) compose exec -T android-service adb "$@" ;;

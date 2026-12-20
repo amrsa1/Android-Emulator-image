@@ -6,7 +6,7 @@ services:
     ports:
       - "127.0.0.1:${APPIUM_PORT:-4723}:${APPIUM_PORT:-4723}"
     environment:
-      ANDROID_MODE: ${ANDROID_MODE:-auto}
+      ANDROID_MODE: ${ANDROID_MODE:-emulator}
       APPIUM_PORT: ${APPIUM_PORT:-4723}
       APPIUM_LOG_LEVEL: ${APPIUM_LOG_LEVEL:-warn}
       EMULATOR_TIMEOUT: ${EMULATOR_TIMEOUT:-1200}

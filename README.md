@@ -2,7 +2,7 @@
 
 # Android Emulator in Docker
 
-**Boot Android and run Appium tests on Apple silicon and Linux.**
+**Run Android in Docker on Apple silicon and Linux. Watch your Appium tests over VNC or run headless in CI.**
 
 [![Docker](https://img.shields.io/badge/Docker-ARM64%20%2B%20AMD64-0969da?logo=docker&logoColor=white)](Dockerfile)
 [![Android](https://img.shields.io/badge/Android-16%20%7C%2017-18794e?logo=android&logoColor=white)](#platforms)
@@ -10,13 +10,17 @@
 [![UiAutomator2](https://img.shields.io/badge/UiAutomator2-10.8.8-18794e)](https://github.com/appium/appium-uiautomator2-driver)
 [![MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
-[Apple silicon](#apple-silicon) · [Linux KVM](#linux-kvm) · [First test](#first-test) · [Configuration](docs/guide.md) · [Troubleshooting](docs/guide.md#troubleshooting)
+[Apple silicon](#apple-silicon) · [VNC desktop](#vnc-desktop) · [Linux KVM](#linux-kvm) · [First test](#first-test) · [Configuration](docs/guide.md) · [Troubleshooting](docs/guide.md#troubleshooting)
 
 </div>
 
 The Docker image contains an **Android Virtual Device (AVD), the emulator, ADB and Appium**. The emulator process runs inside the container. A single WebDriver endpoint at `http://127.0.0.1:4723` lets you automate Android with UiAutomator2.
 
 On a Mac, [Lima](https://lima-vm.io/) starts a dedicated ARM64 Linux VM with nested virtualization. Docker Engine runs there and passes `/dev/kvm` to the container. Your Mac needs no Android Studio installation, Android SDK, AVD or ADB server. Your existing Docker context stays unchanged.
+
+[![VNC desktop from an Apple M4 Pro showing Android 16 Settings beside the container terminal with ADB, KVM and Appium running](docs/android-vnc.png)](docs/android-vnc.png)
+
+*Live VNC session on an M4 Pro. Appium opened Android Settings on the left. The terminal on the right runs inside the same container.*
 
 ## Platforms
 
@@ -39,12 +43,38 @@ brew install lima
 docker compose version
 git clone -b feat/apple-silicon-emulator https://github.com/amrsa1/Android-Emulator-image.git
 cd Android-Emulator-image
-./macos.sh up
 ```
+
+Choose a mode before starting the device.
+
+| Mode | Start | Use it for |
+| --- | --- | --- |
+| [VNC desktop](#vnc-desktop) | `./macos.sh vnc` | Interact with Android and watch Appium run |
+| Headless | `./macos.sh up` | Run automation without a desktop |
 
 The first run downloads Ubuntu, Docker packages and the Android image. Allow 6 GiB of VM memory and at least 20 GiB of free disk space. A cold boot can take several minutes. Use `./macos.sh logs` in a second terminal to follow progress.
 
-### Check where Android is running
+## VNC desktop
+
+If a headless container is running, save any data you need and run `./macos.sh down` first. Switching modes creates a fresh device.
+
+```sh
+./macos.sh vnc
+open vnc://127.0.0.1:5900
+```
+
+Enter a temporary eight-character password when prompted, then use it again in the VNC viewer. The launcher starts the Android window, a terminal and Appium together. Click the phone to interact with it or run `python3 tests/session.py` on the Mac and watch Settings open.
+
+| Service | Default address |
+| --- | --- |
+| VNC viewer | `127.0.0.1:5900` |
+| Appium | `http://127.0.0.1:4723` |
+
+If port 5900 is busy, start with `VNC_PORT=5901 ./macos.sh vnc` and connect to `vnc://127.0.0.1:5901`. Closing the viewer leaves Android running. Use `./macos.sh down` to remove the container and stop the VM.
+
+[Linux VNC setup and troubleshooting](docs/guide.md#desktop-mode)
+
+## Verify the device
 
 ```sh
 ./macos.sh verify
@@ -58,7 +88,7 @@ For a stronger test, use `./macos.sh test-offline` before `up` or after `down`. 
 
 [See the M4 Pro test results](docs/apple-silicon.md)
 
-### Install your APK and capture the screen
+## Install your APK and capture the screen
 
 ```sh
 ./macos.sh install ./app-debug.apk
@@ -79,7 +109,7 @@ docker compose up --build --wait
 docker compose exec -T android-service /verify_boot.sh
 ```
 
-Use `docker compose down` in the same terminal when finished. For an interactive desktop, see [VNC](docs/guide.md#desktop-mode).
+Use `docker compose down` in the same terminal when finished. Add the [VNC Compose override](docs/guide.md#desktop-mode) for a visible emulator and terminal.
 
 ## First test
 
@@ -90,6 +120,23 @@ python3 tests/session.py
 ```
 
 The test creates a WebDriver session, opens Android Settings, finds `com.android.settings` in the UI hierarchy and deletes the session. Use the same Appium endpoint from your own suite with `platformName=Android` and `appium:automationName=UiAutomator2`.
+
+### What you’ll see
+
+<table>
+  <tr>
+    <th width="27%">Android screenshot</th>
+    <th width="73%">Interacting over VNC</th>
+  </tr>
+  <tr>
+    <td><a href="docs/android-settings.png"><img alt="Android Settings opened by UiAutomator2, captured directly through ADB" src="docs/android-settings.png" width="100%"></a></td>
+    <td><a href="docs/android-vnc-apps.png"><img alt="Apps page opened with a click through VNC, showing Appium Settings in recently opened apps" src="docs/android-vnc-apps.png" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td>Settings after the Appium test.</td>
+    <td>Click <strong>Apps</strong> in the VNC viewer. On this device, <strong>Appium Settings</strong> appears under recently opened apps.</td>
+  </tr>
+</table>
 
 [Runtime settings and logs](docs/guide.md) · [Image tests](docs/guide.md#testing-and-ci) · [Release notes for maintainers](docs/publishing.md) · [Original Medium walkthrough](https://medium.com/@Amr.sa/running-android-emulator-in-a-docker-container-19ecb68e1909)
 

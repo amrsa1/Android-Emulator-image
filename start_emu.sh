@@ -30,7 +30,7 @@ for option in "$@"; do
     esac
 done
 if [[ "$mode" == headed && -z "${DISPLAY:-}" ]]; then
-    abort_with_error "A display is required. Start ./start_vnc.sh or use ./start_emu_headless.sh."
+    abort_with_error "A display is required. Start ./start_vnc.sh or use ./start_emu.sh --headless."
 fi
 case "${HW_ACCEL_OVERRIDE:--accel on}" in
     '-accel on'|on)
@@ -61,6 +61,14 @@ gpu="${GPU_MODE:-software}"
 log_info "Launching $name ($serial, $mode, accel=$accel, gpu=$gpu). Log: $logfile"
 emulator "${args[@]}" -gpu "$gpu" -accel "$accel" >"$logfile" 2>&1 &
 emu_pid=$!
+if [[ "$mode" == headed && "${ANDROID_MODE:-}" == vnc ]]; then
+    # Keep the Android window and the interactive terminal side by side.
+    for _ in {1..10}; do
+        if wmctrl -r "Android Emulator -" -e 0,68,60,-1,-1; then break; fi
+        kill -0 "$emu_pid" 2>/dev/null || break
+        sleep 1
+    done
+fi
 wait_for_boot "$serial" "$emu_pid" "$logfile"
 if is_arm64_arch; then
     log_info "Waiting for the Android home screen."

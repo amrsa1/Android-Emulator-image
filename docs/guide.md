@@ -18,7 +18,7 @@ flowchart TB
     end
 ```
 
-The launcher uses a separate Linux Docker engine with [Lima's nested virtualization option](https://github.com/lima-vm/lima/blob/master/templates/default.yaml#L684-L697). It forwards the engine's Unix socket into the private VM directory. The Mac's Docker context is unchanged. Android's console, ADB and UiAutomator2 ports stay inside Docker. Only Appium is published on loopback.
+The launcher uses a separate Linux Docker engine with [Lima's nested virtualization option](https://github.com/lima-vm/lima/blob/master/templates/default.yaml#L684-L697). It forwards the engine's Unix socket into the private VM directory. The Mac's Docker context is unchanged. Android's console, ADB and UiAutomator2 ports stay inside Docker. Appium is published on loopback. VNC mode also publishes the desktop on loopback.
 
 The VM has four CPUs, 6 GiB of RAM and a 26 GiB sparse disk. The [template](../lima-android.yaml) disables Mac directory mounts, host loopback access and SSH agent forwarding. Docker builds send only the files allowed by [.dockerignore](../.dockerignore). Each container has its own writable AVD disk. `./macos.sh down` removes it, stops the VM and keeps the image cache. Use a dedicated VM name if overriding the default.
 
@@ -33,6 +33,7 @@ The VM has four CPUs, 6 GiB of RAM and a 26 GiB sparse disk. The [template](../l
 | `EMULATOR_PORT` | `5554` | Even console port from 5554 to 5682 inside Docker |
 | `HW_ACCEL_OVERRIDE` | `-accel on` | `-accel off` is for diagnostics. The Mac launcher requires KVM. |
 | `GPU_MODE` | `swiftshader_indirect` on ARM64, `software` on AMD64 | Headless graphics renderer |
+| `VNC_PORT` | `5900` | Loopback port for the VNC viewer. The container listens on 5900. |
 | `VNC_PASSWORD` | required for VNC | Use a temporary password. Classic VNC uses only the first eight characters. |
 | `NO_COLOR` | unset | Set to `1` to disable terminal colors. Redirected logs always use plain text. |
 
@@ -62,16 +63,33 @@ Startup messages use UTC, severity and the script name on stderr. The emulator w
 
 ## Desktop mode
 
-The Mac launcher runs headless. For a desktop session on a Linux KVM host, set `VNC_PASSWORD` in your shell and publish VNC only on loopback. VNC authentication alone does not encrypt screen traffic.
+### Apple silicon
+
+Use `./macos.sh vnc` for a fresh device with a visible emulator, terminal and Appium. Enter an eight-character temporary password at the hidden prompt. For automation, you can supply `VNC_PASSWORD` through the environment. Anyone with access to the Docker engine can inspect environment variables. Keep the ports on loopback and use a temporary password you do not use elsewhere.
 
 ```sh
-docker build -t android-emulator:local .
-docker run --rm --init --device /dev/kvm --group-add "$(stat -c '%g' /dev/kvm)" \
-  -p 127.0.0.1:5900:5900 -e VNC_PASSWORD \
-  android-emulator:local ./start_vnc.sh
+./macos.sh vnc
+open vnc://127.0.0.1:5900
+python3 tests/session.py
 ```
 
-Connect a VNC viewer to `127.0.0.1:5900`. Run `./start_emu.sh` in the desktop terminal. To include Appium, publish its loopback port too and use `./start_emu.sh --appium`.
+A VNC viewer can connect to `127.0.0.1:5900` while the Appium test runs. The terminal on the right shares the container's ADB server. Type `adb shell input keyevent HOME` there to return to the Android home screen. Closing the viewer disconnects it. `./macos.sh down` removes the device and stops the dedicated VM.
+
+### Linux
+
+With a native KVM host, set a temporary password and add the VNC override **after** the KVM override. Keep the same environment for `docker compose down`.
+
+```bash
+export KVM_GID="$(stat -c '%g' /dev/kvm)"
+export COMPOSE_FILE=docker-compose.yml:compose.kvm.yml:compose.vnc.yml
+read -rs -p 'Temporary VNC password (8 characters): ' VNC_PASSWORD
+export VNC_PASSWORD
+docker compose up --build --wait
+```
+
+Connect your VNC viewer to `127.0.0.1:5900`. To finish, run `docker compose down` and `unset VNC_PASSWORD`. Classic VNC uses the first eight characters and does not encrypt screen traffic. For a remote machine, use a secure tunnel. Avoid publishing VNC to the internet.
+
+For a standalone headless emulator without Appium, run `/start_emu.sh --headless` inside a KVM-enabled container. This replaces the old headless wrapper. The original `/start_vnc.sh` entry point is still available for a standalone desktop. Set `ANDROID_MODE=vnc` to start the emulator and Appium automatically. Full VNC mode requires a listening VNC socket, a booted emulator and a ready Appium endpoint for Docker health.
 
 ## Versions and device profiles
 
@@ -102,6 +120,7 @@ docker build --build-arg EMULATOR_NAME=pixel_c \
 | Low VM disk space | Check `limactl shell android-kvm -- df -h /` and the available space on the Mac. Remove unneeded test images only from that instance. |
 | Slow cold boot | Use `./macos.sh logs` and `./macos.sh adb logcat -b events -t 20`. Wait for the home screen before running tests. |
 | APK installation fails | Supply a local path to `./macos.sh install`. Check available guest storage with `./macos.sh adb shell df -h /data` and include ARM64 native libraries in your APK. |
+| VNC port conflict | Use `VNC_PORT=5901 ./macos.sh vnc` and `open vnc://127.0.0.1:5901`. Check for an existing Screen Sharing service on port 5900. |
 | Appium port conflict | Set `APPIUM_PORT` before starting the service and use the same value in the test terminal. |
 | Bluetooth or modem features unavailable | The ARM64 profile targets UI automation. Validate hardware-specific behavior separately on a real device. |
 

@@ -5,30 +5,11 @@ source ./script_utils.sh
 
 require_command appium
 port="${APPIUM_PORT:-4723}"
-if [[ "$port" == null ]]; then port=4723; fi
 is_valid_port "$port" || abort_with_error "APPIUM_PORT must be an integer from 1 to 65535."
 args=(server --address 0.0.0.0 --port "$port" --log-level "${APPIUM_LOG_LEVEL:-warn}" --log-timestamp)
 if [[ ! -t 1 || -n "${NO_COLOR:-}" ]]; then args+=(--log-no-colors); fi
 
-if [[ -n "${ADB_SERVER_SOCKET:-}" ]]; then
-    [[ "$ADB_SERVER_SOCKET" =~ ^tcp:([a-zA-Z0-9._-]+):([0-9]+)$ ]] ||
-        abort_with_error "Use ADB_SERVER_SOCKET=tcp:HOST:PORT for remote ADB."
-    host="${BASH_REMATCH[1]}"
-    adb_port="${BASH_REMATCH[2]}"
-    is_valid_port "$adb_port" || abort_with_error "Invalid ADB server port."
-    validate_serial "${ANDROID_SERIAL:-}"
-    require_command adb
-    log_info "Connecting to ADB at $host:$adb_port for $ANDROID_SERIAL."
-    timeout 6 adb devices >/dev/null ||
-        abort_with_error "ADB is unreachable. Run 'adb start-server' on the host and check Docker networking."
-    wait_for_boot "$ANDROID_SERIAL"
-    # UiAutomator2 10.8.8 still reads remoteAdbHost for the session proxy.
-    # adbHost alone reaches ADB but leaves the proxy on container loopback.
-    defaults=$(printf '{"appium:remoteAdbHost":"%s","appium:adbPort":%s,"appium:udid":"%s","appium:suppressKillServer":true}' \
-        "$host" "$adb_port" "$ANDROID_SERIAL")
-    args+=(--default-capabilities "$defaults")
-fi
-
+[[ -z "${ADB_SERVER_SOCKET:-}" ]] || abort_with_error "Unset ADB_SERVER_SOCKET to use the container's ADB server."
 runtime="${TMPDIR:-/tmp}"
 appium_pid=''
 cleanup() {

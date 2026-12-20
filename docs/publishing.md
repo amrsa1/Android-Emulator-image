@@ -23,13 +23,13 @@ mobile-testing test-automation headless kvm github-actions lima vnc
 
 ## Docker Hub description
 
-Run Android Emulator and Appium in Docker on Apple silicon and Linux with KVM. Includes ADB and UiAutomator2.
+Run Android Emulator in Docker on Apple silicon and Linux with KVM, Appium, UiAutomator2 and optional VNC access.
 
 ## Docker Hub overview
 
 Boot a clean Android device for automated UI tests. The emulator process, virtual device, ADB and Appium run together in a non-root container. WebDriver listens on `http://127.0.0.1:4723` with the commands below.
 
-**Apple silicon** · On M3 and later with macOS 15+, install Lima and the Docker CLI with Compose. Clone the [repository](https://github.com/amrsa1/Android-Emulator-image) and run `./macos.sh up`. The launcher builds from source in its own KVM-enabled Linux VM. Check `./macos.sh verify` and finish with `./macos.sh down`. The community ARM64 emulator uses Android 16 AOSP without Google Play.
+**Apple silicon** · On M3 and later with macOS 15+, install Lima and the Docker CLI with Compose. Clone the [repository](https://github.com/amrsa1/Android-Emulator-image) and run `./macos.sh up`. The launcher builds from source in its own KVM-enabled Linux VM. For an interactive desktop, start with `./macos.sh vnc` instead and connect a VNC viewer to `127.0.0.1:5900`. Check `./macos.sh verify` and finish with `./macos.sh down`. The community ARM64 emulator uses Android 16 AOSP without Google Play.
 
 **Linux** · Run this on a native KVM host.
 

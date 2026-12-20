@@ -57,7 +57,13 @@ echo 'PASS  Appium status and non-root Android tools'
 
 cid=$(docker run -d --init -e VNC_PASSWORD=ci-only "$image" /start_vnc.sh)
 wait_ready
-docker exec "$cid" bash -ec '
+if docker exec -e ANDROID_MODE=vnc "$cid" /healthcheck.sh; then
+    echo 'Standalone VNC cannot satisfy the full Android health check.' >&2
+    exit 1
+fi
+docker exec -e DISPLAY=:1 "$cid" bash -ec '
+    wmctrl -l | grep -F "Android Console"
+    if wmctrl -l | grep -Fi xmessage; then exit 1; fi
     exec 3<>/dev/tcp/127.0.0.1/5900
     read -r -t 4 greeting <&3
     [[ "$greeting" == RFB* ]]

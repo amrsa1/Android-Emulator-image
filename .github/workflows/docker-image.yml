@@ -24,6 +24,7 @@ jobs:
       - run: |
           docker compose config --quiet
           KVM_GID=100 docker compose -f docker-compose.yml -f compose.kvm.yml config --quiet
+          KVM_GID=100 VNC_PASSWORD=ci-check docker compose -f docker-compose.yml -f compose.kvm.yml -f compose.vnc.yml config --quiet
 
   image:
     needs: checks
