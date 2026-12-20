@@ -1,5 +1,7 @@
-test-compose.yml
-.idea
-coverage
-useful
-nohup.out
+.idea/
+.DS_Store
+.env
+*.log
+__pycache__/
+.venv/
+settings.png

@@ -1,0 +1,8 @@
+# Layer this after compose.kvm.yml for a visible emulator and Appium.
+services:
+  android-service:
+    ports:
+      - "127.0.0.1:${VNC_PORT:-5900}:5900"
+    environment:
+      ANDROID_MODE: vnc
+      VNC_PASSWORD: ${VNC_PASSWORD:?Set a temporary VNC password}

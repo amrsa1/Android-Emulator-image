@@ -1,0 +1,8 @@
+services:
+  android-service:
+    devices:
+      - /dev/kvm:/dev/kvm
+    group_add:
+      - "${KVM_GID:?Set KVM_GID to the numeric group of /dev/kvm}"
+    environment:
+      ANDROID_MODE: emulator

@@ -1,0 +1,33 @@
+minimumLimaVersion: 2.3.0
+base:
+- template:_images/ubuntu-24.04
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 6GiB
+disk: 26GiB
+nestedVirtualization: true
+mounts: []
+networkOpts:
+  hostLoopback: false
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+containerd:
+  system: false
+  user: false
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y --no-install-recommends docker.io
+    usermod -aG docker "{{.User}}"
+    systemctl enable --now docker
+    chown "{{.User}}" /var/run/docker.sock
+    apt-get clean
+portForwards:
+- guestSocket: /var/run/docker.sock
+  hostSocket: "{{.Dir}}/sock/docker.sock"

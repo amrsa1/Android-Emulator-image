@@ -1,146 +1,143 @@
-# Android emulator Image
+<div align="center">
 
-This repository provides two different Docker workflows depending on the target architecture. On `linux/amd64`, it can build and run an Android emulator inside Docker. On `linux/arm64`, including Apple Silicon, it provides Appium plus `adb` tooling for real-device automation, but not the Android emulator itself. The image includes the Android SDK tooling, Appium, and helper scripts for the supported paths.
-  for more info --> https://medium.com/@Amr.sa/running-android-emulator-in-a-docker-container-19ecb68e1909
+# Android Emulator in Docker
 
-# Feature
+**Run Android in Docker on Apple silicon and Linux. Watch your Appium tests over VNC or run headless in CI.**
 
-- Run the Android emulator in headless or headed mode on `linux/amd64`
-- Run Appium plus `adb` tooling on `linux/arm64`
-- Open a Fluxbox VNC desktop with a shell for supported desktop workflows
-- Come with the latest JDK LTS
+[![Docker](https://img.shields.io/badge/Docker-ARM64%20%2B%20AMD64-0969da?logo=docker&logoColor=white)](Dockerfile)
+[![Android](https://img.shields.io/badge/Android-16%20%7C%2017-18794e?logo=android&logoColor=white)](#platforms)
+[![Appium](https://img.shields.io/badge/Appium-4.1.0-654ff0)](https://appium.io/)
+[![UiAutomator2](https://img.shields.io/badge/UiAutomator2-10.8.8-18794e)](https://github.com/appium/appium-uiautomator2-driver)
+[![MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
+[Apple silicon](#apple-silicon) · [VNC desktop](#vnc-desktop) · [Linux KVM](#linux-kvm) · [First test](#first-test) · [Configuration](docs/guide.md) · [Troubleshooting](docs/guide.md#troubleshooting)
 
-# Support matrix
+</div>
 
-| Platform | Supported | Not supported |
-| -------- | --------- | ------------- |
-| `linux/amd64` | Build the full image, create the AVD, run `./start_emu.sh`, run `./start_emu_headless.sh`, run `./start_vnc.sh`, run `./start_appium.sh` | No additional architecture-specific limitation documented by this image |
-| `linux/arm64` | Build the image, run `./start_appium.sh`, use `adb` and `fastboot`, run `./start_vnc.sh` for a desktop shell | `./start_emu.sh`, `./start_emu_headless.sh`, and any Android emulator running inside Docker |
+The Docker image contains an **Android Virtual Device (AVD), the emulator, ADB and Appium**. The emulator process runs inside the container. A single WebDriver endpoint at `http://127.0.0.1:4723` lets you automate Android with UiAutomator2.
 
+On a Mac, [Lima](https://lima-vm.io/) starts a dedicated ARM64 Linux VM with nested virtualization. Docker Engine runs there and passes `/dev/kvm` to the container. Your Mac needs no Android Studio installation, Android SDK, AVD or ADB server. Your existing Docker context stays unchanged.
 
-# Not supported
+[![VNC desktop from an Apple M4 Pro showing Android 16 Settings beside the container terminal with ADB, KVM and Appium running](docs/android-vnc.png)](docs/android-vnc.png)
 
-- Running the Android emulator inside Docker on Apple Silicon or any other `linux/arm64` host
-- Using the VNC desktop on `linux/arm64` to launch a visible Android emulator
-- Treating the ARM64 image as a drop-in replacement for the AMD64 emulator image
+*Live VNC session on an M4 Pro. Appium opened Android Settings on the left. The terminal on the right runs inside the same container.*
 
+## Platforms
 
-# Apple Silicon support
+| Machine | Android in Docker | Requirements |
+| --- | --- | --- |
+| Apple silicon M3 or later | Android 16 AOSP · API 36 · `arm64-v8a` | macOS 15+, native ARM64 terminal, Lima 2.3+, Docker CLI with Compose |
+| Apple silicon M1 or M2 | Unsupported by this launcher | [Nested virtualization](https://github.com/lima-vm/lima/blob/master/templates/default.yaml#L684-L697) requires a newer chip |
+| Linux ARM64 | Same ARM64 image | ARM64 KVM host with `/dev/kvm` |
+| Linux x86-64 | Android 17 Google Play · SDK 37.2 · `x86_64` | x86-64 KVM host with `/dev/kvm` |
 
-This repository now supports Apple Silicon builds as an Appium plus ADB container.
+> [!IMPORTANT]
+> The ARM64 build is experimental. It pairs a [community Linux ARM64 Android Emulator build](https://github.com/Changqing-JING/android-emulator-aarch64-linux/releases/tag/v2.12.0-19097-g85fa07f04ef) with Google's Android 16 AOSP system image. Both downloads are pinned by SHA-256. This profile has no Play Store or Google Play services. Use the x86-64 profile if your app depends on them.
 
-- On `linux/amd64`, the image installs the Android SDK, creates the AVD, and supports `./start_emu.sh` and `./start_emu_headless.sh`.
-- On `linux/arm64`, the image builds and runs on Apple Silicon, installs native `adb`, and supports `./start_appium.sh` for real-device automation.
-- On `linux/arm64`, `./start_vnc.sh` opens a Fluxbox desktop with a shell, but not a runnable Android emulator.
-- On `linux/arm64`, the emulator is intentionally disabled inside Docker because nested virtualization is not available in a reliable way on Apple Silicon Docker hosts.
+## Apple silicon
 
+If you have Docker Desktop, its CLI and Compose plugin are enough. The launcher uses a separate Docker engine because the stock Desktop VM on the test Mac did not expose KVM. Install [Lima](https://lima-vm.io/docs/installation/) with Homebrew, then build from this branch.
 
-# Setup
+```sh
+brew install lima
+docker compose version
+git clone -b feat/apple-silicon-emulator https://github.com/amrsa1/Android-Emulator-image.git
+cd Android-Emulator-image
+```
 
-## Manual execution
+Choose a mode before starting the device.
 
-Down below is the list of the main scripts to launch the relevant service, certain environment variables should be passed during starting the container.
+| Mode | Start | Use it for |
+| --- | --- | --- |
+| [VNC desktop](#vnc-desktop) | `./macos.sh vnc` | Interact with Android and watch Appium run |
+| Headless | `./macos.sh up` | Run automation without a desktop |
 
-1.  **build the docker image :** 
+The first run downloads Ubuntu, Docker packages and the Android image. Allow 6 GiB of VM memory and at least 20 GiB of free disk space. A cold boot can take several minutes. Use `./macos.sh logs` in a second terminal to follow progress.
 
-        docker build -t android-emulator .
+## VNC desktop
 
-        On Apple Silicon, build the ARM64 image explicitly:
+If a headless container is running, save any data you need and run `./macos.sh down` first. Switching modes creates a fresh device.
 
-                docker build --platform linux/arm64 -t android-emulator .
+```sh
+./macos.sh vnc
+open vnc://127.0.0.1:5900
+```
 
-    OR for customized image
+Enter a temporary eight-character password when prompted, then use it again in the VNC viewer. The launcher starts the Android window, a terminal and Appium together. Click the phone to interact with it or run `python3 tests/session.py` on the Mac and watch Settings open.
 
-        docker build \
-        --build-arg ARCH=x86_64  \
-        --build-arg TARGET=google_apis_playstore\
-        --build-arg API_LEVEL=36 \
-        --build-arg BUILD_TOOLS=36.0.0 \
-        --build-arg EMULATOR_DEVICE="Nexus 6" \
-        --build-arg EMULATOR_NAME=nexus \
-        -t my-android-image .  
-    
-2.  **Start your container:**
+| Service | Default address |
+| --- | --- |
+| VNC viewer | `127.0.0.1:5900` |
+| Appium | `http://127.0.0.1:4723` |
 
-        docker run -it --privileged -d -p 4723:4723 --name androidContainer android-emulator  
+If port 5900 is busy, start with `VNC_PORT=5901 ./macos.sh vnc` and connect to `vnc://127.0.0.1:5901`. Closing the viewer leaves Android running. Use `./macos.sh down` to remove the container and stop the VM.
 
-3.  **Launch the appium session :**
+[Linux VNC setup and troubleshooting](docs/guide.md#desktop-mode)
 
-        docker exec --privileged -it androidContainer bash -c "appium -p 4723"
+## Verify the device
 
-     OR
+```sh
+./macos.sh verify
+./macos.sh adb devices -l
+./macos.sh adb shell getprop ro.product.cpu.abi
+```
 
-        docker exec --privileged  -it androidContainer bash -c "./start_appium.sh"
+`verify` looks for the Android QEMU process inside the container, checks its open KVM file descriptor and reads `sys.boot_completed` through the container's own ADB. A running Appium server alone cannot pass this check.
 
-        This is the recommended path on Apple Silicon and on all `linux/arm64` hosts.
+For a stronger test, use `./macos.sh test-offline` before `up` or after `down`. The build downloads dependencies. The test itself boots a fresh container with `--network none`, zero mounts and no privileged mode, then opens Settings. It removes the test container on exit. Use `./macos.sh down` to stop the VM.
 
- 
-4.  **Start the emulator in headless mode :**
-   
-        docker exec --privileged -it -e EMULATOR_TIMEOUT=300 androidContainer bash -c "./start_emu_headless.sh"
+[See the M4 Pro test results](docs/apple-silicon.md)
 
-        This mode is supported on `amd64` only.
+## Install your APK and capture the screen
 
-5.  **Starting VNC server:**
+```sh
+./macos.sh install ./app-debug.apk
+./macos.sh adb shell am start -n com.android.settings/.Settings
+./macos.sh adb exec-out screencap -p > settings.png
+```
 
-        docker exec --privileged -it androidContainer bash -c "./start_vnc.sh"
+The APK is streamed into the container. No Mac directories are shared with the VM. When you finish, `./macos.sh down` removes the container and its Android data, then stops the VM. The built image stays cached.
 
-        On `linux/arm64`, this gives you a Fluxbox desktop and shell access only. It does not enable the Android emulator.
+## Linux KVM
 
+From the repository root on a native Linux Docker host, pass the numeric group of the KVM device to the non-root container.
 
+```sh
+export KVM_GID="$(stat -c '%g' /dev/kvm)"
+export COMPOSE_FILE=docker-compose.yml:compose.kvm.yml
+docker compose up --build --wait
+docker compose exec -T android-service /verify_boot.sh
+```
 
-## Launch emulator in headed mode (`amd64` only)
+Use `docker compose down` in the same terminal when finished. Add the [VNC Compose override](docs/guide.md#desktop-mode) for a visible emulator and terminal.
 
+## First test
 
-1.  **The following command must be used to initiate the Docker container:**
+With the container ready, run the included Python 3 test. It uses the standard library.
 
-        docker run -it -d -p 5900:5900 --name androidContainer -e VNC_PASSWORD=password --privileged android-emulator
+```sh
+python3 tests/session.py
+```
 
-2.  **Instantiate the VNC service by running:**
+The test creates a WebDriver session, opens Android Settings, finds `com.android.settings` in the UI hierarchy and deletes the session. Use the same Appium endpoint from your own suite with `platformName=Android` and `appium:automationName=UiAutomator2`.
 
-        docker exec --privileged -it androidContainer bash -c "./start_vnc.sh"
+### What you’ll see
 
-3.  **Connect to the VNC server via remmina or any VNC viewer, on:**
-          
-        localhost:5900
-    
-4.  **On `amd64` only, open Applications -> Shells -> Bash in the VNC viewer and run:** 
+<table>
+  <tr>
+    <th width="27%">Android screenshot</th>
+    <th width="73%">Interacting over VNC</th>
+  </tr>
+  <tr>
+    <td><a href="docs/android-settings.png"><img alt="Android Settings opened by UiAutomator2, captured directly through ADB" src="docs/android-settings.png" width="100%"></a></td>
+    <td><a href="docs/android-vnc-apps.png"><img alt="Apps page opened with a click through VNC, showing Appium Settings in recently opened apps" src="docs/android-vnc-apps.png" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td>Settings after the Appium test.</td>
+    <td>Click <strong>Apps</strong> in the VNC viewer. On this device, <strong>Appium Settings</strong> appears under recently opened apps.</td>
+  </tr>
+</table>
 
-        #: ./start_emu.sh
+[Runtime settings and logs](docs/guide.md) · [Image tests](docs/guide.md#testing-and-ci) · [Release notes for maintainers](docs/publishing.md) · [Original Medium walkthrough](https://medium.com/@Amr.sa/running-android-emulator-in-a-docker-container-19ecb68e1909)
 
-        On Apple Silicon or any other `arm64` Docker host, the VNC session only shows the Fluxbox desktop. The Android emulator is disabled in Docker on that architecture, so use `./start_appium.sh` instead.
- 
-<a href="https://ibb.co/pPq0bn9"><img src="https://i.ibb.co/pPq0bn9/vnc.png" alt="vnc" border="0"></a>       <a href="https://ibb.co/cJB6qkX"><img src="https://i.ibb.co/cJB6qkX/gif.gif"       alt="gif" border="0"></a>
-    
-Note:
-- The "start_emu.sh" script will start the emulator in a visible mode, therefore it should not be used for integration with a pipeline such as GitHub Actions or CircleCI. Instead, use the "start_emu_headless.sh" script.
-- By default, the emulator device is 'Nexus 6' (emulator name: nexus).
-- It is not necessary to launch all services in the docker-compose file, instead you should only enable the services you require, and comment out the others in the file.
-
-
-## Using Docker-compose
-
-The Docker Compose file simplifies the process of starting the service. It includes multiple services, such as launching the emulator with the Appium instance or launching the VNC server. You have the flexibility to enable or disable any service based on your needs.
-    
-    docker compose up
-
-On Apple Silicon, `docker compose up` starts the default ARM64-safe path, which launches Appium instead of the Android emulator.
-
-## Environments
-
-**When manually starting the container, ensure to set the necessary environment variables for proper operation** 
-
-| Environments      | Description                                                                                              | Required          |  Service   |
-| ----------------- | -------------------------------------------------------------------------------------------------------- | ----------------- | -----------|
-| APPIUM_PORT       | Port for the appium instance                                                                             | optional          | Android    |
-| VNC_PASSWORD      | Password needed to connect to VNC Server                                                                 | optional          | VNC        |
-| OSTYPE            | linux or macos/darwin                                                                                    | optional          | Android    |
-| EMULATOR_TIMEOUT  | emulator booting up timeoue, default 240 second                                                          | optional          | Android    |
-| HW_ACCEL_OVERRIDE | Pass aceel options e.g "-accel on" or "-aceel off"                                                       | optional          | Android    
-
-## Kill the container
-
--   **Run the following command to kill and remove the container:** 
-
-        docker rm -f androidContainer
+The repository scripts are [MIT licensed](LICENSE). The emulator, system images and other dependencies retain their respective licenses. Review the [Android SDK terms](https://developer.android.com/studio/terms) before building or distributing an image.
