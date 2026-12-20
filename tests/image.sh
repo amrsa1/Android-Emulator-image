@@ -21,10 +21,20 @@ docker run --rm "$image" bash -ec '
     test "$(id -u)" != 0
     adb version
     java -version
+    [[ $(java -version 2>&1) == *"version \"25."* ]]
+    [[ $(node --version) == v26.* ]]
+    [[ $(npm --version) == 12.* ]]
+    [[ $(appium --version) == 4.1.0 ]]
     appium driver list --installed --json | grep -q uiautomator2
     case "$CONTAINER_ARCH" in
       arm64) test -x "$ANDROID_HOME/build-tools/debian/aapt2"; fastboot --version ;;
-      amd64) emulator -list-avds | grep -Fx "$EMULATOR_NAME" ;;
+      amd64)
+        emulator -list-avds | grep -Fx "$EMULATOR_NAME"
+        grep -Eq "^Pkg.Revision[[:space:]]*=[[:space:]]*24[.]0" "$ANDROID_HOME/cmdline-tools/latest/source.properties"
+        test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
+        test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+        grep -F "android-37.2/" "$HOME/.android/avd/$EMULATOR_NAME.avd/config.ini"
+        ;;
       *) exit 1 ;;
     esac
 '

@@ -15,9 +15,9 @@ If Android Studio installed the SDK elsewhere, set `ANDROID_HOME`. To create a c
 ```sh
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-  --name TestMac35 --device pixel_6 \
-  --package 'system-images;android-35;google_apis_playstore;arm64-v8a'
-./macos.sh --headless TestMac35
+  --name TestMac37 --device pixel_6 \
+  --package 'system-images;android-37.2;google_apis_playstore;arm64-v8a'
+./macos.sh --headless TestMac37
 ```
 
 To manage the emulator yourself with Docker Desktop, start it first. Then point the container at the Mac’s ADB server. Run `docker compose down` to stop Appium.
@@ -52,7 +52,7 @@ Keep port 5037 private. A remote ADB server can control its authorized devices. 
 Compose passes the server settings listed in [docker-compose.yml](../docker-compose.yml). For other overrides, use `docker run -e` or add them to the service environment. On macOS, a second device needs distinct emulator and Appium ports.
 
 ```sh
-EMULATOR_PORT=5564 APPIUM_PORT=4743 ./macos.sh --headless TestMac35
+EMULATOR_PORT=5564 APPIUM_PORT=4743 ./macos.sh --headless TestMac37
 # In another terminal
 APPIUM_PORT=4743 python3 tests/session.py
 ```
@@ -83,7 +83,11 @@ Connect a VNC viewer to `127.0.0.1:5900`. In the desktop terminal, run `./start_
 
 ## Custom images
 
-The Linux image uses JDK 21, Node.js 24 and a checksum-verified Android command-line tools archive. Change the virtual device without downloading the SDK layer again.
+Both images use Debian 13 (Trixie), Temurin JDK 25 LTS, Node.js 26.15.1 LTS, npm 12.2.3, Appium 4.1.0 and UiAutomator2 10.8.8. The ARM64 image uses Debian’s native ADB and fastboot 34.0.5. The emulator and the ADB server on a Mac come from your local Android SDK.
+
+The AMD64 image verifies the Command-line Tools 24.0 archive with SHA-256. It installs the stable Android Emulator and Platform-Tools available at build time. For this release those were 37.3.10 and 37.0.3. For Android 17 use the full SDK package suffix, such as `37.2`, in `API_LEVEL`. Older SDKs keep their integer suffix, such as `36`.
+
+Change the virtual device without downloading the SDK layer again.
 
 ```sh
 docker build --build-arg EMULATOR_NAME=pixel_c \
@@ -91,7 +95,7 @@ docker build --build-arg EMULATOR_NAME=pixel_c \
   -t android-emulator:tablet .
 ```
 
-The default AMD64 build uses `API_LEVEL=36`, `TARGET=google_apis_playstore`, `ARCH=x86_64`, `BUILD_TOOLS=36.0.0`, `EMULATOR_NAME=nexus` and `EMULATOR_DEVICE=Nexus 6`. `ARCH` selects the Android guest ABI. Docker chooses the image architecture separately. Mac AVD profiles come from Android Studio.
+The default AMD64 build uses `API_LEVEL=37.2`, `TARGET=google_apis_playstore`, `ARCH=x86_64`, `BUILD_TOOLS=37.0.0`, `EMULATOR_NAME=nexus` and `EMULATOR_DEVICE=Nexus 6`. `ARCH` selects the Android guest ABI. Docker chooses the image architecture separately. Mac AVD profiles come from Android Studio.
 
 ## Troubleshooting
 

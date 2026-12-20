@@ -15,7 +15,7 @@
 
 On a **Mac**, the Android Emulator runs natively with Apple’s Hypervisor Framework. Docker runs Appium and UiAutomator2 and connects to the Mac’s ADB server. On **Linux x86-64**, the emulator and Appium run together in a KVM-enabled container.
 
-Both workflows serve WebDriver at `http://127.0.0.1:4723`. You can use the same test code on your laptop and in CI.
+The image includes Node.js 26 LTS, JDK 25 LTS and npm 12 on Debian 13. Both workflows serve WebDriver at `http://127.0.0.1:4723`. You can use the same test code on your laptop and in CI.
 
 | I want to… | Start here |
 | --- | --- |
@@ -27,7 +27,7 @@ Both workflows serve WebDriver at `http://127.0.0.1:4723`. You can use the same 
 
 ## Apple silicon
 
-Start Docker Desktop. In Android Studio, install **Android Emulator** and **Android SDK Platform-Tools**. Open **Device Manager** and create a virtual phone with an `arm64-v8a` system image. Android 15 (API 35) is a tested choice.
+Start Docker Desktop. In Android Studio, install **Android Emulator** and **Android SDK Platform-Tools**. Open **Device Manager** and create a virtual phone with an `arm64-v8a` system image. Choose Android 17 (API 37.2) for the latest stable image. Existing Android 15 (API 35) devices also work.
 
 ```sh
 git clone https://github.com/amrsa1/Android-Emulator-image.git
@@ -35,10 +35,10 @@ cd Android-Emulator-image
 ./macos.sh --list
 ```
 
-Use a name from the list in place of `Pixel_9_API_35`.
+Use a name from the list in place of `TestMac37`.
 
 ```sh
-./macos.sh --headless Pixel_9_API_35
+./macos.sh --headless TestMac37
 ```
 
 Omit `--headless` to open the emulator window. The launcher builds a native ARM64 image, starts a read-only AVD instance and waits for Android to finish booting. Run your [first test](#first-test) in a second terminal when Appium reports `READY`. **Ctrl-C** stops the container and the instance this command started.
@@ -78,7 +78,7 @@ export COMPOSE_FILE=docker-compose.yml:compose.kvm.yml
 docker compose up --build --wait --wait-timeout 360
 ```
 
-The default build creates a Nexus 6 AVD with Android 16 (API 36), Google Play and the x86-64 system image. The first build downloads several gigabytes and accepts Android SDK licenses. The override grants access to the KVM device and its group. The container runs as a non-root user.
+The default build creates a Nexus 6 AVD with Android 17 (API 37.2), Google Play and the x86-64 system image. The first build downloads several gigabytes and accepts Android SDK licenses. The override grants access to the KVM device and its group. The container runs as a non-root user.
 
 Run `docker compose logs -f` to watch startup and `docker compose down` to stop. For a different device, see [custom images](docs/guide.md#custom-images).
 
