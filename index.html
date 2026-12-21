@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Android Emulator in Docker for Apple silicon and Linux</title>
+  <meta name="description" content="Boot Android inside Docker on Apple silicon M3+ or Linux with KVM. Get setup commands, see real VNC captures and run your first Appium test.">
+  <meta name="theme-color" content="#090b0d">
+  <link rel="canonical" href="https://amrsa1.github.io/Android-Emulator-image/">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Android in Docker">
+  <meta property="og:title" content="Android Emulator in Docker">
+  <meta property="og:description" content="Run Android on Apple silicon and Linux. Watch your Appium tests over VNC or run headless.">
+  <meta property="og:url" content="https://amrsa1.github.io/Android-Emulator-image/">
+  <meta property="og:image" content="https://amrsa1.github.io/Android-Emulator-image/assets/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Android robot in a Docker container on a silicon chip">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.19 1.78 1.19 1.04 1.77 2.71 1.26 3.38.96.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.26.45-2.3 1.2-3.11-.12-.3-.52-1.48.11-3.07 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.83 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.59.24 2.77.12 3.07.74.81 1.19 1.85 1.19 3.11 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.2c0 .31.2.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+    </symbol>
+    <symbol id="apple" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M17 1c.12 1.32-.46 2.6-1.2 3.51-.79.94-2.02 1.67-3.38 1.55-.16-1.32.5-2.67 1.2-3.43A5 5 0 0 1 17 1ZM20.75 8.44a5.06 5.06 0 0 0-3.85-2.06c-1.65-.15-3.2.97-4.03.97-.85 0-2.15-.95-3.55-.92-1.82.02-3.5 1.06-4.44 2.7-1.9 3.28-.49 8.17 1.36 10.83.89 1.3 1.97 2.76 3.37 2.71 1.35-.06 1.87-.87 3.53-.87 1.65 0 2.12.87 3.57.84 1.47-.03 2.42-1.33 3.32-2.65.97-1.52 1.38-2.93 1.4-3a4.83 4.83 0 0 1-.68-8.55Z"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8 0h7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5v-.5A1.5 1.5 0 0 0 14 3H5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 0 1.5 1.5H5"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  </svg>
+  <a class="skip" href="#start">Skip to setup</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="34" height="34">Android in Docker</a>
+      <nav id="nav" aria-label="Main">
+        <a href="#start">Quick start</a>
+        <a href="#demo">Demo</a>
+        <a href="#platforms">Compatibility</a>
+        <a href="https://github.com/amrsa1/Android-Emulator-image/blob/main/docs/guide.md">Docs <svg><use href="#out"/></svg></a>
+      </nav>
+      <a class="button github" href="https://github.com/amrsa1/Android-Emulator-image"><svg><use href="#github"/></svg>GitHub<svg><use href="#out"/></svg></a>
+      <button class="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24"><path d="M2 7h20M2 17h20"/></svg></button>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <a class="announcement" href="#platforms"><span class="dot"></span>Now on Apple silicon<svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></a>
+          <h1 id="headline">Android Emulator<br><span>in Docker.</span></h1>
+          <p>Run Android inside a Docker container on Apple silicon and Linux. Automate with Appium, watch over VNC, or run headless in CI.</p>
+          <div class="actions">
+            <a class="button primary" href="#start">Get started <svg><use href="#arrow"/></svg></a>
+            <a class="button" href="#demo"><svg viewBox="0 0 24 24"><path d="M6 4.7A1.2 1.2 0 0 1 7.8 3.6l12 7.4a1.2 1.2 0 0 1 0 2l-12 7.4A1.2 1.2 0 0 1 6 19.3Z"/></svg>View demo</a>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <svg class="circuit" viewBox="0 0 900 600">
+            <defs>
+              <g id="traces">
+                <path d="M443 407 140 298H64L0 275M458 411 187 319h-56L0 366M400 402 200 337 0 404M439 410 0 556M400 404 166 480h-56L0 518M430 423 265 479l-48 54L14 602M480 418 313 478l-43 54-147 55M480 442 346 491l-41 55-131 54M461 474 356 600M437 465l-96 35M441 417 54 550"/>
+                <circle cx="131" cy="319" r="3"/><circle cx="110" cy="480" r="3"/><circle cx="217" cy="533" r="3"/><circle cx="341" cy="500" r="3"/><circle cx="200" cy="337" r="2"/><circle cx="228" cy="481" r="2"/>
+              </g>
+            </defs>
+            <use href="#traces"/><use href="#traces" transform="translate(900 10) scale(-1 1)"/>
+          </svg>
+          <img src="assets/android-container.webp" fetchpriority="high" width="1254" height="1254" alt="">
+        </div>
+      </div>
+    </section>
+    <div class="features">
+      <ul class="wrap">
+        <li><svg viewBox="0 0 32 32"><path d="m6 5 4 6m16-6-4 6M2 23a14 14 0 0 1 28 0Z"/><circle cx="10" cy="17.5" r="1" fill="currentColor"/><circle cx="22" cy="17.5" r="1" fill="currentColor"/></svg><div><b>Android 16 &amp; 17</b>AOSP &amp; Google Play</div></li>
+        <li><svg viewBox="0 0 32 32"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="1"/><path d="M10 2v4m6-4v4m6-4v4M10 26v4m6-4v4m6-4v4M2 10h4m-4 6h4m-4 6h4m20-12h4m-4 6h4m-4 6h4"/></svg><div><b>ARM64 &amp; AMD64</b>KVM acceleration</div></li>
+        <li><svg viewBox="0 0 32 32"><path d="m9 8-7 8 7 8M23 8l7 8-7 8M19 4l-6 24"/></svg><div><b>Appium 4.1.0</b>UiAutomator2</div></li>
+        <li><svg viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="3"/><path d="M16 23v5m-6 0h12"/></svg><div><b>VNC desktop</b>Interactive or headless</div></li>
+      </ul>
+    </div>
+
+    <section class="wrap section setup" id="start">
+      <div class="setup-intro">
+        <div class="eyebrow"><svg><use href="#terminal"/></svg>Setup</div>
+        <h2>Quick start</h2>
+        <p id="requirements">Use a native terminal on an M3 or newer Mac with macOS 15+, Homebrew and Docker CLI with Compose. Allow 6 GiB of RAM and 20 GiB of free disk space.</p>
+        <div class="switch" role="group" aria-label="Host platform">
+          <button data-os="mac" aria-pressed="true"><svg><use href="#apple"/></svg>macOS</button>
+          <button data-os="linux" aria-pressed="false"><svg><use href="#terminal"/></svg>Linux</button>
+        </div>
+        <a class="text-link" href="https://github.com/amrsa1/Android-Emulator-image#readme">Full setup guide <svg><use href="#out"/></svg></a>
+      </div>
+      <div class="setup-code">
+        <div class="shell">
+          <div class="shell-head">
+            <div class="modes" role="group" aria-label="Display mode">
+              <button data-mode="vnc" aria-pressed="true">VNC desktop</button>
+              <button data-mode="headless" aria-pressed="false">Headless</button>
+            </div>
+            <button type="button" class="copy" data-copy="commands"><svg><use href="#copy"/></svg><span>Copy</span></button>
+          </div>
+          <pre><code id="commands">brew install lima
+docker compose version
+git clone https://github.com/amrsa1/Android-Emulator-image.git
+cd Android-Emulator-image
+./macos.sh vnc &amp;&amp; open vnc://127.0.0.1:5900</code></pre>
+        </div>
+        <p class="hint" id="hint" aria-live="polite">Set a temporary eight-character password when prompted. Use it again in Screen Sharing. The first build may take several minutes.</p>
+        <div class="follow-up"><span>Run the Appium test</span><code id="test">python3 tests/session.py</code><button aria-label="Copy test command" class="copy" data-copy="test"><svg><use href="#copy"/></svg></button></div>
+        <details class="stop"><summary>Stop and remove the device</summary><p>Save anything you need first. Removing the container deletes its Android data. Run this in the same terminal.</p><div class="follow-up"><code id="teardown">./macos.sh down</code><button class="copy" aria-label="Copy shutdown command" data-copy="teardown"><svg><use href="#copy"/></svg></button></div></details>
+      </div>
+    </section>
+
+    <section class="band" id="demo">
+      <div class="wrap section">
+        <div class="eyebrow"><span class="dot"></span>M4 Pro walkthrough</div>
+        <h2>See it in action</h2>
+        <p>Explore captures from an Android 16 container running on Apple silicon.</p>
+        <div class="gallery">
+          <div class="shots" role="group" aria-label="Choose a screenshot">
+            <button data-shot="android-vnc" aria-pressed="true"><span>01</span><b>Open the VNC desktop</b><small>See the emulator beside its container shell. The terminal shows QEMU using KVM and Android reporting a completed boot.</small></button>
+            <button data-shot="android-vnc-apps" aria-pressed="false"><span>02</span><b>Control Android</b><small>Click Apps in Settings over VNC. Appium Settings appears in the recent apps list.</small></button>
+            <button data-shot="android-settings" aria-pressed="false"><span>03</span><b>Capture the screen</b><small>Appium opens Settings and checks the UI hierarchy. ADB captures just the Android screen.</small></button>
+          </div>
+          <button class="screen" aria-label="Expand selected screenshot">
+            <img id="shot" loading="lazy" src="assets/android-vnc.png" alt="Android Settings and a terminal showing the successful KVM and Android boot checks over VNC">
+            <span><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></span>
+          </button>
+        </div>
+        <div class="proof">
+          <div>
+            <h3>Inside the container</h3>
+            <p>In a separate offline test, Android booted with no network, no host mounts and no privileged mode. The container’s own ADB opened Settings.</p>
+            <a class="text-link" href="https://github.com/amrsa1/Android-Emulator-image/blob/main/docs/apple-silicon.md">Read the M4 Pro test results <svg><use href="#out"/></svg></a>
+          </div>
+          <div class="shell log">
+            <pre><code><em>$</em> ./macos.sh test-offline
+<em>PASS</em>  qemu-system-aarch64-headless (PID 23) owns /dev/kvm
+<em>PASS</em>  emulator-5554 Android 16 arm64-v8a sys.boot_completed=1
+<em>PASS</em>  Settings launched offline in the Android container.</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section compatibility" id="platforms">
+      <div class="eyebrow"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Platforms</div>
+      <h2>Compatibility</h2>
+      <table>
+        <thead><tr><th>Host</th><th>Android image</th><th>Requirements</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Apple silicon M3 or newer</th><td>Android 16 AOSP · API 36</td><td>macOS 15+, Lima 2.3+, Docker CLI &amp; Compose</td></tr>
+          <tr><th scope="row">Linux ARM64</th><td>Android 16 AOSP · API 36</td><td>ARM64 host with KVM</td></tr>
+          <tr><th scope="row">Linux x86-64</th><td>Android 17 Google Play · SDK 37.2</td><td>x86-64 host with KVM</td></tr>
+        </tbody>
+      </table>
+      <p class="note">The experimental ARM64 profile uses a community emulator build. It has no Play Store or Google Play services.</p>
+      <div class="questions">
+        <h3>Common questions</h3>
+        <div>
+          <details><summary>Why do I need Lima on my Mac?</summary><p>Install Lima once on macOS. It starts a dedicated ARM64 Linux VM with nested virtualization. Docker Engine runs there and passes <code>/dev/kvm</code> to the container. The emulator, ADB and Appium all run inside that container. Your Mac needs no Android SDK or Android Studio.</p></details>
+          <details><summary>Can I use Docker Desktop?</summary><p>Yes, its CLI and Compose plugin are enough. The launcher uses a separate Docker engine in Lima and leaves your current Docker context unchanged. Use <code>./macos.sh status</code> to find the running device.</p></details>
+          <details><summary>How do I connect to Android?</summary><p>In desktop mode, point your VNC viewer to <code>127.0.0.1:5900</code> and enter the temporary password. Both modes expose Appium at <code>http://127.0.0.1:4723</code>. The included test uses Python 3 and opens Android Settings through UiAutomator2.</p></details>
+          <details><summary>Does this work on an M1 or M2?</summary><p>The Mac launcher needs nested virtualization, which requires an M3 or newer chip and macOS 15 or later. A Linux machine with KVM can also host the container.</p></details>
+          <details><summary>Which tests run on GitHub Actions?</summary><p>The <a href="https://github.com/amrsa1/Android-Emulator-image/actions/workflows/docker-image.yml">Linux workflow</a> builds and checks both images. Its x86-64 job boots Android and runs the Appium test. The Apple silicon results on this page come from a local M4 Pro.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="28" height="28">Android in Docker</a>
+      <span>By <a href="https://github.com/amrsa1">Amr Salem</a></span>
+      <a href="https://github.com/amrsa1/Android-Emulator-image/blob/main/LICENSE">MIT license</a>
+      <a href="https://github.com/amrsa1/Android-Emulator-image/issues">Issues</a>
+      <a href="https://github.com/amrsa1/Android-Emulator-image"><svg><use href="#github"/></svg>GitHub</a>
+    </div>
+    <p class="wrap credits">Android is a trademark of Google LLC. The Android robot is adapted from work created and shared by <a href="https://developer.android.com/distribute/marketing-tools/brand-guidelines">Google</a> under the <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0 License</a>.</p>
+  </footer>
+  <dialog aria-label="Emulator screenshot">
+    <div><button aria-label="Previous screenshot" data-offset="-1"><svg><use href="#arrow"/></svg></button><span aria-live="polite"></span><button aria-label="Next screenshot" data-offset="1"><svg><use href="#arrow"/></svg></button><button aria-label="Close screenshot" class="close"><svg><use href="#close"/></svg></button></div>
+    <img alt="">
+  </dialog>
+  <div class="toast" role="status"></div>
+</body>
+</html>
