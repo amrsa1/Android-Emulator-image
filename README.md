@@ -1,8 +1,10 @@
 <div align="center">
 
-# Android Emulator in Docker
-
-**Run Android in Docker on Apple silicon and Linux. Watch your Appium tests over VNC or run headless in CI.**
+<h1>
+  <a href="https://amrsa1.github.io/Android-Emulator-image/">
+    <img src="docs/android-emulator-in-docker.png" width="100%" alt="Android Emulator in Docker for Apple silicon and Linux. Run Appium tests, watch over VNC or run headless in CI.">
+  </a>
+</h1>
 
 [![Docker](https://img.shields.io/badge/Docker-ARM64%20%2B%20AMD64-0969da?logo=docker&logoColor=white)](Dockerfile)
 [![Android](https://img.shields.io/badge/Android-16%20%7C%2017-18794e?logo=android&logoColor=white)](#platforms)
@@ -141,3 +143,5 @@ The test creates a WebDriver session, opens Android Settings, finds `com.android
 [Runtime settings and logs](docs/guide.md) · [Image tests](docs/guide.md#testing-and-ci) · [Release notes for maintainers](docs/publishing.md) · [Original Medium walkthrough](https://medium.com/@Amr.sa/running-android-emulator-in-a-docker-container-19ecb68e1909)
 
 The repository scripts are [MIT licensed](LICENSE). The emulator, system images and other dependencies retain their respective licenses. Review the [Android SDK terms](https://developer.android.com/studio/terms) before building or distributing an image.
+
+The Android robot in the banner is adapted from work created and shared by [Google](https://developer.android.com/distribute/marketing-tools/brand-guidelines) under the [Creative Commons Attribution 3.0 License](https://creativecommons.org/licenses/by/3.0/).
